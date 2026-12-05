@@ -1,0 +1,6 @@
+{
+  "name": "Beauty Agenda",
+  "description": "Plataforma profesional de gestión de citas, clientas, anticipos y reservas en tiempo real para especialistas en extensiones de pestañas y belleza.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

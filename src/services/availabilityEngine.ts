@@ -1,0 +1,204 @@
+import type {
+  BusinessPublicSettings,
+  BusySlot,
+  DayBreak,
+  ServiceItem,
+} from '../types/beautyAgenda';
+import {
+  minutesToTime,
+  timeToMinutes,
+  todayDateStr,
+} from '../utils/formatters';
+
+export interface TimeSlotOption {
+  startMinutes: number;
+  endMinutes: number;
+  blockEndMinutes: number;
+  startTime: string;
+  endTime: string;
+  available: boolean;
+  reason?: string;
+}
+
+export function getDayScheduleForDate(
+  dateStr: string,
+  settings: BusinessPublicSettings
+): {
+  enabled: boolean;
+  startMinutes: number;
+  endMinutes: number;
+  breaks: DayBreak[];
+  note?: string;
+} {
+  const special = settings.specialDates?.[dateStr];
+  if (special) {
+    if (special.closed) {
+      return {
+        enabled: false,
+        startMinutes: 0,
+        endMinutes: 0,
+        breaks: [],
+        note: special.note || 'Día no disponible',
+      };
+    }
+    return {
+      enabled: true,
+      startMinutes: timeToMinutes(special.start || '09:00'),
+      endMinutes: timeToMinutes(special.end || '18:00'),
+      breaks: special.breaks || [],
+      note: special.note,
+    };
+  }
+
+  const [y, m, d] = dateStr.split('-').map((n) => Number.parseInt(n, 10));
+  const dayIndex = String(new Date(y, m - 1, d).getDay());
+  const dayCfg = settings.weeklySchedule?.[dayIndex];
+  if (!dayCfg || !dayCfg.enabled) {
+    return {
+      enabled: false,
+      startMinutes: 0,
+      endMinutes: 0,
+      breaks: [],
+      note: 'Día sin atención',
+    };
+  }
+  return {
+    enabled: true,
+    startMinutes: timeToMinutes(dayCfg.start),
+    endMinutes: timeToMinutes(dayCfg.end),
+    breaks: dayCfg.breaks || [],
+  };
+}
+
+export function isSlotActiveBusy(slot: BusySlot, nowMs: number): boolean {
+  if (slot.status === 'released') return false;
+  if (slot.status === 'hold' && slot.expiresAtMs && slot.expiresAtMs < nowMs) {
+    return false;
+  }
+  return true;
+}
+
+export function intervalsOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number
+): boolean {
+  return aStart < bEnd && aEnd > bStart;
+}
+
+export function computeAvailableSlotsForDate(params: {
+  date: string;
+  service: ServiceItem;
+  settings: BusinessPublicSettings;
+  busySlots: BusySlot[];
+  ignoreAppointmentId?: string;
+  stepMinutes?: number;
+}): {
+  dayEnabled: boolean;
+  dayNote?: string;
+  slots: TimeSlotOption[];
+} {
+  const {
+    date,
+    service,
+    settings,
+    busySlots,
+    ignoreAppointmentId,
+    stepMinutes = 30,
+  } = params;
+
+  const dayCfg = getDayScheduleForDate(date, settings);
+  if (!dayCfg.enabled) {
+    return { dayEnabled: false, dayNote: dayCfg.note, slots: [] };
+  }
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  const isToday = date === todayDateStr();
+  const currentMinutesWithLead = now.getHours() * 60 + now.getMinutes() + 15;
+
+  const prepBuffer =
+    typeof service.prepBufferMinutes === 'number'
+      ? service.prepBufferMinutes
+      : settings.defaultBufferMinutes;
+  const serviceDuration = service.durationMinutes;
+  const totalBlock = serviceDuration + prepBuffer;
+
+  const activeBusy = busySlots.filter(
+    (s) =>
+      s.date === date &&
+      s.appointmentId !== ignoreAppointmentId &&
+      isSlotActiveBusy(s, nowMs)
+  );
+
+  const breakIntervals = dayCfg.breaks.map((b) => ({
+    start: timeToMinutes(b.start),
+    end: timeToMinutes(b.end),
+  }));
+
+  const slots: TimeSlotOption[] = [];
+
+  for (
+    let start = dayCfg.startMinutes;
+    start + serviceDuration <= dayCfg.endMinutes;
+    start += stepMinutes
+  ) {
+    const end = start + serviceDuration;
+    const blockEnd = Math.min(1440, start + totalBlock);
+
+    if (isToday && start < currentMinutesWithLead) {
+      continue;
+    }
+
+    // Service + buffer must not run past closing beyond buffer tolerance (service itself must finish by endMinutes)
+    if (end > dayCfg.endMinutes) {
+      continue;
+    }
+
+    const hitsBreak = breakIntervals.some((br) =>
+      intervalsOverlap(start, end, br.start, br.end)
+    );
+    if (hitsBreak) {
+      slots.push({
+        startMinutes: start,
+        endMinutes: end,
+        blockEndMinutes: blockEnd,
+        startTime: minutesToTime(start),
+        endTime: minutesToTime(end),
+        available: false,
+        reason: 'Pausa / Descanso',
+      });
+      continue;
+    }
+
+    const hitsBusy = activeBusy.some((busy) =>
+      intervalsOverlap(start, blockEnd, busy.startMinutes, busy.endMinutes)
+    );
+
+    slots.push({
+      startMinutes: start,
+      endMinutes: end,
+      blockEndMinutes: blockEnd,
+      startTime: minutesToTime(start),
+      endTime: minutesToTime(end),
+      available: !hitsBusy,
+      reason: hitsBusy ? 'Ocupado' : undefined,
+    });
+  }
+
+  return { dayEnabled: true, dayNote: dayCfg.note, slots };
+}
+
+export function getClaimMinutesList(
+  startMinutes: number,
+  endMinutes: number
+): number[] {
+  const step = 15;
+  const firstCell = Math.floor(startMinutes / step) * step;
+  const cells: number[] = [];
+  for (let m = firstCell; m < endMinutes; m += step) {
+    cells.push(m);
+  }
+  return cells;
+}

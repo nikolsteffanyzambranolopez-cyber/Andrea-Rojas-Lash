@@ -1,0 +1,712 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isNonAnonymousAuth() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isAdmin() {
+      return isNonAnonymousAuth() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTrackingId(id) {
+      return id is string && id.size() >= 12 && id.size() <= 40 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPhoneKey(k) {
+      return k is string && k.size() >= 7 && k.size() <= 15 && k.matches('^[0-9]{7,15}$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidReqStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidReqStr(data.email, 3, 200) &&
+        isValidReqStr(data.displayName, 1, 120) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBusinessSettings(data) {
+      return data.keys().hasAll(['kind', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'kind', 'businessName', 'professionalName', 'specialty', 'tagline',
+          'description', 'address', 'googleMapsUrl', 'whatsappNumber', 'instagramHandle',
+          'tiktokHandle', 'bookingSlug', 'logoUrl', 'coverUrl', 'avatarUrl',
+          'cancellationPolicy', 'noShowPolicy', 'depositPolicy',
+          'defaultDepositType', 'defaultDepositCalculation', 'defaultDepositValue',
+          'paymentHoldMinutes', 'defaultBufferMinutes', 'waitlistOfferMinutes',
+          'requireManualConfirmation', 'weeklySchedule', 'specialDates',
+          'accountHolder', 'nequiNumber', 'daviplataNumber', 'bankName',
+          'accountType', 'accountNumber', 'paymentInstructions', 'updatedAt'
+        ]) &&
+        data.kind in ['public', 'payment_methods'] &&
+        data.updatedAt is timestamp &&
+        (!('businessName' in data) || isValidOptStr(data.businessName, 120)) &&
+        (!('professionalName' in data) || isValidOptStr(data.professionalName, 120)) &&
+        (!('specialty' in data) || data.specialty in ['lashista', 'manicurista', 'estilista', 'maquilladora', 'cejas', 'integral']) &&
+        (!('tagline' in data) || isValidOptStr(data.tagline, 200)) &&
+        (!('description' in data) || isValidOptStr(data.description, 1500)) &&
+        (!('address' in data) || isValidOptStr(data.address, 250)) &&
+        (!('googleMapsUrl' in data) || isValidOptStr(data.googleMapsUrl, 500)) &&
+        (!('whatsappNumber' in data) || isValidOptStr(data.whatsappNumber, 30)) &&
+        (!('instagramHandle' in data) || isValidOptStr(data.instagramHandle, 80)) &&
+        (!('tiktokHandle' in data) || isValidOptStr(data.tiktokHandle, 80)) &&
+        (!('bookingSlug' in data) || (data.bookingSlug is string && data.bookingSlug.size() <= 80 && data.bookingSlug.matches('^[a-z0-9\\-]+$'))) &&
+        (!('logoUrl' in data) || isValidOptStr(data.logoUrl, 500)) &&
+        (!('coverUrl' in data) || isValidOptStr(data.coverUrl, 500)) &&
+        (!('avatarUrl' in data) || isValidOptStr(data.avatarUrl, 500)) &&
+        (!('cancellationPolicy' in data) || isValidOptStr(data.cancellationPolicy, 1200)) &&
+        (!('noShowPolicy' in data) || isValidOptStr(data.noShowPolicy, 1200)) &&
+        (!('depositPolicy' in data) || isValidOptStr(data.depositPolicy, 1200)) &&
+        (!('defaultDepositType' in data) || data.defaultDepositType in ['sin_anticipo', 'anticipo_obligatorio', 'anticipo_opcional']) &&
+        (!('defaultDepositCalculation' in data) || data.defaultDepositCalculation in ['fijo', 'porcentaje']) &&
+        (!('defaultDepositValue' in data) || (data.defaultDepositValue is number && data.defaultDepositValue >= 0)) &&
+        (!('paymentHoldMinutes' in data) || (data.paymentHoldMinutes is number && data.paymentHoldMinutes >= 5 && data.paymentHoldMinutes <= 1440)) &&
+        (!('defaultBufferMinutes' in data) || (data.defaultBufferMinutes is number && data.defaultBufferMinutes >= 0 && data.defaultBufferMinutes <= 120)) &&
+        (!('waitlistOfferMinutes' in data) || (data.waitlistOfferMinutes is number && data.waitlistOfferMinutes >= 5 && data.waitlistOfferMinutes <= 1440)) &&
+        (!('requireManualConfirmation' in data) || data.requireManualConfirmation is bool) &&
+        (!('weeklySchedule' in data) || data.weeklySchedule is map) &&
+        (!('specialDates' in data) || data.specialDates is map) &&
+        (!('accountHolder' in data) || isValidOptStr(data.accountHolder, 120)) &&
+        (!('nequiNumber' in data) || isValidOptStr(data.nequiNumber, 40)) &&
+        (!('daviplataNumber' in data) || isValidOptStr(data.daviplataNumber, 40)) &&
+        (!('bankName' in data) || isValidOptStr(data.bankName, 80)) &&
+        (!('accountType' in data) || isValidOptStr(data.accountType, 40)) &&
+        (!('accountNumber' in data) || isValidOptStr(data.accountNumber, 60)) &&
+        (!('paymentInstructions' in data) || isValidOptStr(data.paymentInstructions, 1200));
+    }
+
+    function isValidServiceItem(data) {
+      return data.keys().hasAll(['name', 'price', 'durationMinutes', 'prepBufferMinutes', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'name', 'description', 'imageUrl', 'price', 'durationMinutes',
+          'prepBufferMinutes', 'active', 'category', 'specialty',
+          'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReqStr(data.name, 2, 120) &&
+        (!('description' in data) || isValidOptStr(data.description, 800)) &&
+        (!('imageUrl' in data) || isValidOptStr(data.imageUrl, 350000)) &&
+        data.price is number && data.price >= 0 &&
+        data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.prepBufferMinutes is number && data.prepBufferMinutes >= 0 && data.prepBufferMinutes <= 120 &&
+        data.active is bool &&
+        (!('category' in data) || isValidOptStr(data.category, 60)) &&
+        (!('specialty' in data) || isValidOptStr(data.specialty, 40)) &&
+        (!('displayOrder' in data) || data.displayOrder is number) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientProfile(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'totalAppointments', 'completedAppointments', 'cancelledAppointments', 'noShowCount', 'totalPaid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'fullName', 'phone', 'phoneKey', 'email', 'notes', 'preferences',
+          'totalAppointments', 'completedAppointments', 'cancelledAppointments',
+          'noShowCount', 'totalPaid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReqStr(data.fullName, 2, 120) &&
+        isValidReqStr(data.phone, 5, 30) &&
+        (!('phoneKey' in data) || isValidPhoneKey(data.phoneKey)) &&
+        (!('email' in data) || isValidOptStr(data.email, 160)) &&
+        (!('notes' in data) || isValidOptStr(data.notes, 1500)) &&
+        (!('preferences' in data) || isValidOptStr(data.preferences, 1000)) &&
+        data.totalAppointments is number && data.totalAppointments >= 0 &&
+        data.completedAppointments is number && data.completedAppointments >= 0 &&
+        data.cancelledAppointments is number && data.cancelledAppointments >= 0 &&
+        data.noShowCount is number && data.noShowCount >= 0 &&
+        data.totalPaid is number && data.totalPaid >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientPhoneIndex(data) {
+      return data.keys().hasAll(['phoneKey', 'clientId', 'updatedAt']) &&
+        data.keys().hasOnly(['phoneKey', 'clientId', 'nameHash', 'updatedAt']) &&
+        isValidPhoneKey(data.phoneKey) &&
+        isValidId(data.clientId) &&
+        (!('nameHash' in data) || (data.nameHash is string && data.nameHash.size() == 64 && data.nameHash.matches('^[a-f0-9]{64}$'))) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointmentStatus(status) {
+      return status in [
+        'solicitud_recibida', 'pendiente_aprobacion', 'pendiente_anticipo',
+        'confirmada', 'reprogramada', 'cancelada', 'en_atencion',
+        'realizada', 'no_asistio', 'vencida'
+      ];
+    }
+
+    function isValidPaymentStatus(status) {
+      return status in [
+        'no_requiere_anticipo', 'anticipo_opcional', 'anticipo_pendiente',
+        'comprobante_enviado', 'en_verificacion', 'anticipo_confirmado',
+        'pago_rechazado', 'pago_vencido', 'pago_parcial',
+        'pagado_completamente', 'saldo_pendiente'
+      ];
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'trackingCode', 'clientName', 'clientPhone', 'serviceId', 'serviceName',
+          'servicePrice', 'serviceDurationMinutes', 'prepBufferMinutes',
+          'totalBlockMinutes', 'date', 'startMinutes', 'endMinutes',
+          'startTime', 'endTime', 'source', 'appointmentStatus',
+          'depositType', 'depositCalculation', 'depositValue',
+          'depositRequiredAmount', 'paidAmount', 'balanceDue', 'paymentStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'trackingCode', 'clientId', 'clientName', 'clientPhone', 'clientEmail',
+          'notes', 'serviceId', 'serviceName', 'servicePrice',
+          'serviceDurationMinutes', 'prepBufferMinutes', 'totalBlockMinutes',
+          'date', 'startMinutes', 'endMinutes', 'startTime', 'endTime',
+          'source', 'appointmentStatus', 'depositType', 'depositCalculation',
+          'depositValue', 'depositRequiredAmount', 'paidAmount', 'balanceDue',
+          'paymentStatus', 'holdExpiresAtMs', 'history', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTrackingId(data.trackingCode) &&
+        (!('clientId' in data) || isValidOptStr(data.clientId, 128)) &&
+        isValidReqStr(data.clientName, 2, 120) &&
+        isValidReqStr(data.clientPhone, 5, 30) &&
+        (!('clientEmail' in data) || isValidOptStr(data.clientEmail, 160)) &&
+        (!('notes' in data) || isValidOptStr(data.notes, 1000)) &&
+        isValidId(data.serviceId) &&
+        isValidReqStr(data.serviceName, 1, 120) &&
+        data.servicePrice is number && data.servicePrice >= 0 &&
+        data.serviceDurationMinutes is number && data.serviceDurationMinutes >= 5 && data.serviceDurationMinutes <= 600 &&
+        data.prepBufferMinutes is number && data.prepBufferMinutes >= 0 && data.prepBufferMinutes <= 120 &&
+        data.totalBlockMinutes is number && data.totalBlockMinutes >= 5 && data.totalBlockMinutes <= 720 &&
+        isValidDateStr(data.date) &&
+        data.startMinutes is number && data.startMinutes >= 0 && data.startMinutes < 1440 &&
+        data.endMinutes is number && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        isValidReqStr(data.startTime, 4, 10) &&
+        isValidReqStr(data.endTime, 4, 10) &&
+        data.source in ['online', 'manual_whatsapp', 'manual_instagram', 'manual_llamada', 'manual_presencial'] &&
+        isValidAppointmentStatus(data.appointmentStatus) &&
+        data.depositType in ['sin_anticipo', 'anticipo_obligatorio', 'anticipo_opcional'] &&
+        data.depositCalculation in ['fijo', 'porcentaje', 'personalizado'] &&
+        data.depositValue is number && data.depositValue >= 0 &&
+        data.depositRequiredAmount is number && data.depositRequiredAmount >= 0 &&
+        data.paidAmount is number && data.paidAmount >= 0 &&
+        data.balanceDue is number && data.balanceDue >= 0 &&
+        isValidPaymentStatus(data.paymentStatus) &&
+        (!('holdExpiresAtMs' in data) || data.holdExpiresAtMs is number) &&
+        (!('history' in data) || (data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicBooking(data) {
+      return data.keys().hasAll([
+          'trackingCode', 'appointmentId', 'clientFirstName', 'serviceId',
+          'serviceName', 'servicePrice', 'serviceDurationMinutes', 'date',
+          'startMinutes', 'endMinutes', 'startTime', 'endTime',
+          'appointmentStatus', 'depositType', 'depositRequiredAmount',
+          'paidAmount', 'balanceDue', 'paymentStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'trackingCode', 'appointmentId', 'clientFirstName', 'serviceId',
+          'serviceName', 'servicePrice', 'serviceDurationMinutes', 'date',
+          'startMinutes', 'endMinutes', 'startTime', 'endTime',
+          'appointmentStatus', 'depositType', 'depositRequiredAmount',
+          'paidAmount', 'balanceDue', 'paymentStatus', 'holdExpiresAtMs',
+          'receiptImageUrl', 'receiptMethod', 'receiptReference', 'statusNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidTrackingId(data.trackingCode) &&
+        isValidId(data.appointmentId) &&
+        isValidReqStr(data.clientFirstName, 1, 80) &&
+        isValidId(data.serviceId) &&
+        isValidReqStr(data.serviceName, 1, 120) &&
+        data.servicePrice is number && data.servicePrice >= 0 &&
+        data.serviceDurationMinutes is number && data.serviceDurationMinutes >= 5 && data.serviceDurationMinutes <= 600 &&
+        isValidDateStr(data.date) &&
+        data.startMinutes is number && data.startMinutes >= 0 && data.startMinutes < 1440 &&
+        data.endMinutes is number && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        isValidReqStr(data.startTime, 4, 10) &&
+        isValidReqStr(data.endTime, 4, 10) &&
+        isValidAppointmentStatus(data.appointmentStatus) &&
+        data.depositType in ['sin_anticipo', 'anticipo_obligatorio', 'anticipo_opcional'] &&
+        data.depositRequiredAmount is number && data.depositRequiredAmount >= 0 &&
+        data.paidAmount is number && data.paidAmount >= 0 &&
+        data.balanceDue is number && data.balanceDue >= 0 &&
+        isValidPaymentStatus(data.paymentStatus) &&
+        (!('holdExpiresAtMs' in data) || data.holdExpiresAtMs is number) &&
+        (!('receiptImageUrl' in data) || isValidOptStr(data.receiptImageUrl, 350000)) &&
+        (!('receiptMethod' in data) || isValidOptStr(data.receiptMethod, 40)) &&
+        (!('receiptReference' in data) || isValidOptStr(data.receiptReference, 80)) &&
+        (!('statusNote' in data) || isValidOptStr(data.statusNote, 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusySlot(data) {
+      return data.keys().hasAll(['appointmentId', 'date', 'startMinutes', 'endMinutes', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['appointmentId', 'date', 'startMinutes', 'endMinutes', 'status', 'expiresAtMs', 'releaseToken', 'updatedAt']) &&
+        isValidId(data.appointmentId) &&
+        isValidDateStr(data.date) &&
+        data.startMinutes is number && data.startMinutes >= 0 && data.startMinutes < 1440 &&
+        data.endMinutes is number && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        data.status in ['hold', 'confirmed', 'blocked', 'released'] &&
+        (!('expiresAtMs' in data) || data.expiresAtMs is number) &&
+        (!('releaseToken' in data) || isValidOptStr(data.releaseToken, 40)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSlotClaim(data) {
+      return data.keys().hasAll(['date', 'minute', 'appointmentId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'minute', 'appointmentId', 'status', 'expiresAtMs', 'releaseToken', 'updatedAt']) &&
+        isValidDateStr(data.date) &&
+        data.minute is number && data.minute >= 0 && data.minute < 1440 &&
+        isValidId(data.appointmentId) &&
+        data.status in ['hold', 'confirmed', 'blocked', 'released'] &&
+        (!('expiresAtMs' in data) || data.expiresAtMs is number) &&
+        (!('releaseToken' in data) || isValidOptStr(data.releaseToken, 40)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll(['appointmentId', 'trackingCode', 'clientName', 'amount', 'method', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['appointmentId', 'trackingCode', 'clientName', 'amount', 'method', 'reference', 'receiptImageUrl', 'notes', 'verificationStatus', 'paidAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.appointmentId) &&
+        isValidTrackingId(data.trackingCode) &&
+        isValidReqStr(data.clientName, 1, 120) &&
+        data.amount is number && data.amount > 0 &&
+        data.method in ['nequi', 'daviplata', 'transferencia', 'efectivo', 'otro'] &&
+        (!('reference' in data) || isValidOptStr(data.reference, 80)) &&
+        (!('receiptImageUrl' in data) || isValidOptStr(data.receiptImageUrl, 350000)) &&
+        (!('notes' in data) || isValidOptStr(data.notes, 600)) &&
+        data.verificationStatus in ['en_verificacion', 'confirmado', 'rechazado'] &&
+        (!('paidAt' in data) || isValidOptStr(data.paidAt, 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWaitlistEntry(data) {
+      return data.keys().hasAll(['date', 'desiredStartMinutes', 'desiredTime', 'serviceId', 'serviceName', 'serviceDurationMinutes', 'clientName', 'clientPhone', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'desiredStartMinutes', 'desiredTime', 'serviceId', 'serviceName', 'serviceDurationMinutes', 'clientName', 'clientPhone', 'clientEmail', 'status', 'offerToken', 'offerExpiresAtMs', 'createdAt', 'updatedAt']) &&
+        isValidDateStr(data.date) &&
+        data.desiredStartMinutes is number && data.desiredStartMinutes >= 0 && data.desiredStartMinutes < 1440 &&
+        isValidReqStr(data.desiredTime, 4, 10) &&
+        isValidId(data.serviceId) &&
+        isValidReqStr(data.serviceName, 1, 120) &&
+        data.serviceDurationMinutes is number && data.serviceDurationMinutes >= 5 && data.serviceDurationMinutes <= 600 &&
+        isValidReqStr(data.clientName, 2, 120) &&
+        isValidReqStr(data.clientPhone, 5, 30) &&
+        (!('clientEmail' in data) || isValidOptStr(data.clientEmail, 160)) &&
+        data.status in ['en_espera', 'ofertado', 'aceptado', 'expirado', 'cancelado'] &&
+        (!('offerToken' in data) || isValidOptStr(data.offerToken, 40)) &&
+        (!('offerExpiresAtMs' in data) || data.offerExpiresAtMs is number) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWaitlistOffer(data) {
+      return data.keys().hasAll(['offerToken', 'waitlistId', 'date', 'desiredStartMinutes', 'desiredTime', 'serviceId', 'serviceName', 'serviceDurationMinutes', 'clientFirstName', 'status', 'expiresAtMs', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['offerToken', 'waitlistId', 'date', 'desiredStartMinutes', 'desiredTime', 'serviceId', 'serviceName', 'serviceDurationMinutes', 'clientFirstName', 'status', 'expiresAtMs', 'createdAt', 'updatedAt']) &&
+        isValidTrackingId(data.offerToken) &&
+        isValidId(data.waitlistId) &&
+        isValidDateStr(data.date) &&
+        data.desiredStartMinutes is number && data.desiredStartMinutes >= 0 && data.desiredStartMinutes < 1440 &&
+        isValidReqStr(data.desiredTime, 4, 10) &&
+        isValidId(data.serviceId) &&
+        isValidReqStr(data.serviceName, 1, 120) &&
+        data.serviceDurationMinutes is number && data.serviceDurationMinutes >= 5 &&
+        isValidReqStr(data.clientFirstName, 1, 80) &&
+        data.status in ['ofertado', 'aceptado', 'expirado', 'cancelado'] &&
+        data.expiresAtMs is number &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminNotification(data) {
+      return data.keys().hasAll(['type', 'title', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['type', 'title', 'message', 'appointmentId', 'read', 'createdAt']) &&
+        data.type in ['nueva_solicitud', 'comprobante_enviado', 'cita_cancelada', 'cita_proxima', 'anticipo_pendiente', 'solicitud_por_vencer', 'horario_liberado', 'pago_registrado', 'lista_espera', 'verificacion_whatsapp'] &&
+        isValidReqStr(data.title, 1, 120) &&
+        isValidReqStr(data.message, 1, 350) &&
+        (!('appointmentId' in data) || isValidOptStr(data.appointmentId, 128)) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWhatsAppVerification(data) {
+      return data.keys().hasAll(['token', 'phoneKey', 'status', 'clientId', 'clientName', 'pendingProfileName', 'verifiedAppointments', 'expiresAtMs', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['token', 'phoneKey', 'status', 'clientId', 'clientName', 'pendingProfileName', 'verifiedAppointments', 'expiresAtMs', 'createdAt', 'updatedAt']) &&
+        isValidTrackingId(data.token) &&
+        isValidPhoneKey(data.phoneKey) &&
+        data.status in ['pendiente', 'verificado', 'expirado'] &&
+        isValidOptStr(data.clientId, 128) &&
+        isValidOptStr(data.clientName, 120) &&
+        isValidOptStr(data.pendingProfileName, 120) &&
+        data.verifiedAppointments is list &&
+        data.verifiedAppointments.size() <= 30 &&
+        (data.verifiedAppointments.size() == 0 || data.verifiedAppointments[0] is map) &&
+        data.expiresAtMs is number &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Rules
+    // -------------------------------------------------------------------------
+
+    match /admins/{adminId} {
+      allow get: if isAdmin() || (isNonAnonymousAuth() && request.auth.uid == adminId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /business_settings/{settingId} {
+      allow get: if settingId in ['public', 'payment_methods'] || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidBusinessSettings(incoming()) && incoming().kind == settingId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create: if isAdmin() && isValidId(serviceId) && isValidServiceItem(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(serviceId) && isValidServiceItem(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    match /clients/{clientId} {
+      allow get: if isAdmin() && isValidId(clientId);
+      allow list: if isAdmin();
+      allow create: if isValidId(clientId) && isValidClientProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'phoneKey' in incoming() &&
+            isValidPhoneKey(incoming().phoneKey) &&
+            !exists(/databases/$(database)/documents/clientIndex/$(incoming().phoneKey)) &&
+            existsAfter(/databases/$(database)/documents/clientIndex/$(incoming().phoneKey)) &&
+            getAfter(/databases/$(database)/documents/clientIndex/$(incoming().phoneKey)).data.clientId == clientId &&
+            !exists(/databases/$(database)/documents/client_phone_index/$(incoming().phoneKey)) &&
+            existsAfter(/databases/$(database)/documents/client_phone_index/$(incoming().phoneKey)) &&
+            getAfter(/databases/$(database)/documents/client_phone_index/$(incoming().phoneKey)).data.clientId == clientId &&
+            incoming().totalAppointments == 1 &&
+            incoming().completedAppointments == 0 &&
+            incoming().cancelledAppointments == 0 &&
+            incoming().noShowCount == 0 &&
+            incoming().totalPaid == 0
+          )
+        );
+      allow update: if isAdmin() && isValidId(clientId) && isValidClientProfile(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(clientId);
+    }
+
+    match /clientIndex/{phoneKey} {
+      allow get: if isValidPhoneKey(phoneKey);
+      allow list: if isAdmin();
+      allow create: if isValidPhoneKey(phoneKey) && isValidClientPhoneIndex(incoming()) &&
+        incoming().phoneKey == phoneKey &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          existsAfter(/databases/$(database)/documents/clients/$(incoming().clientId))
+        );
+      allow update: if isAdmin() && isValidPhoneKey(phoneKey) && isValidClientPhoneIndex(incoming()) && incoming().phoneKey == phoneKey && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidPhoneKey(phoneKey);
+    }
+
+    match /client_phone_index/{phoneKey} {
+      allow get: if isValidPhoneKey(phoneKey);
+      allow list: if isAdmin();
+      allow create: if isValidPhoneKey(phoneKey) && isValidClientPhoneIndex(incoming()) &&
+        incoming().phoneKey == phoneKey &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          existsAfter(/databases/$(database)/documents/clients/$(incoming().clientId))
+        );
+      allow update: if isAdmin() && isValidPhoneKey(phoneKey) && isValidClientPhoneIndex(incoming()) && incoming().phoneKey == phoneKey && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidPhoneKey(phoneKey);
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isAdmin() && isValidId(appointmentId);
+      allow list: if isAdmin();
+      allow create: if isValidId(appointmentId) && isValidAppointment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/services/$(incoming().serviceId)) && (
+          isAdmin() || (
+            incoming().source == 'online' &&
+            incoming().paidAmount == 0 &&
+            incoming().appointmentStatus in ['solicitud_recibida', 'pendiente_anticipo'] &&
+            incoming().paymentStatus in ['no_requiere_anticipo', 'anticipo_opcional', 'anticipo_pendiente'] &&
+            (!exists(/databases/$(database)/documents/business_settings/public) || incoming().depositType == get(/databases/$(database)/documents/business_settings/public).data.defaultDepositType) &&
+            existsAfter(/databases/$(database)/documents/busy_slots/$(appointmentId)) &&
+            existsAfter(/databases/$(database)/documents/public_bookings/$(incoming().trackingCode))
+          )
+        );
+      allow update: if isAdmin() && isValidId(appointmentId) && isValidAppointment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().trackingCode == existing().trackingCode &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    match /public_bookings/{trackingCode} {
+      allow get: if isValidTrackingId(trackingCode);
+      allow list: if isAdmin();
+      allow create: if isValidTrackingId(trackingCode) && isValidPublicBooking(incoming()) &&
+        incoming().trackingCode == trackingCode &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().paidAmount == 0 &&
+            incoming().appointmentStatus in ['solicitud_recibida', 'pendiente_anticipo'] &&
+            incoming().paymentStatus in ['no_requiere_anticipo', 'anticipo_opcional', 'anticipo_pendiente'] &&
+            existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId))
+          )
+        );
+      allow update: if isValidTrackingId(trackingCode) && isValidPublicBooking(incoming()) &&
+        incoming().trackingCode == existing().trackingCode &&
+        incoming().appointmentId == existing().appointmentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().appointmentStatus in ['solicitud_recibida', 'pendiente_aprobacion', 'pendiente_anticipo', 'confirmada', 'reprogramada'] && (
+              // Action 1: Client submits payment receipt
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['receiptImageUrl', 'receiptMethod', 'receiptReference', 'paymentStatus', 'statusNote', 'updatedAt']) &&
+                incoming().paymentStatus == 'comprobante_enviado' &&
+                ('receiptImageUrl' in incoming() || 'receiptReference' in incoming())
+              ) ||
+              // Action 2: Client cancels their own reservation
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['appointmentStatus', 'statusNote', 'updatedAt']) &&
+                incoming().appointmentStatus == 'cancelada'
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidTrackingId(trackingCode);
+    }
+
+    match /busy_slots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if isAdmin() || resource.data.status in ['hold', 'confirmed', 'blocked'];
+      allow create: if isValidId(slotId) && isValidBusySlot(incoming()) &&
+        incoming().appointmentId == slotId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().status in ['hold', 'confirmed'] &&
+            (incoming().status != 'hold' || ('expiresAtMs' in incoming() && incoming().expiresAtMs > request.time.toMillis())) &&
+            existsAfter(/databases/$(database)/documents/appointments/$(slotId))
+          )
+        );
+      allow update: if isValidId(slotId) && isValidBusySlot(incoming()) &&
+        incoming().appointmentId == existing().appointmentId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().date == existing().date &&
+            incoming().startMinutes == existing().startMinutes &&
+            incoming().endMinutes == existing().endMinutes && (
+              // Action: Client releases slot on cancellation
+              (
+                incoming().status == 'released' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'releaseToken', 'updatedAt']) &&
+                incoming().releaseToken is string &&
+                isValidTrackingId(incoming().releaseToken) &&
+                get(/databases/$(database)/documents/public_bookings/$(incoming().releaseToken)).data.appointmentId == slotId &&
+                getAfter(/databases/$(database)/documents/public_bookings/$(incoming().releaseToken)).data.appointmentStatus == 'cancelada'
+              ) ||
+              // Action: Reclaim released or expired hold slot
+              (
+                (existing().status == 'released' || (existing().status == 'hold' && 'expiresAtMs' in existing() && existing().expiresAtMs < request.time.toMillis())) &&
+                incoming().status in ['hold', 'confirmed'] &&
+                (incoming().status != 'hold' || ('expiresAtMs' in incoming() && incoming().expiresAtMs > request.time.toMillis()))
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(slotId);
+    }
+
+    match /slot_claims/{claimId} {
+      allow get: if isValidId(claimId);
+      allow list: if isAdmin();
+      allow create: if isValidId(claimId) && isValidSlotClaim(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().status in ['hold', 'confirmed'] &&
+            (incoming().status != 'hold' || ('expiresAtMs' in incoming() && incoming().expiresAtMs > request.time.toMillis())) &&
+            existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId))
+          )
+        );
+      allow update: if isValidId(claimId) && isValidSlotClaim(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().date == existing().date &&
+            incoming().minute == existing().minute && (
+              // Action: Client releases cell on cancellation
+              (
+                incoming().status == 'released' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'releaseToken', 'updatedAt']) &&
+                incoming().releaseToken is string &&
+                isValidTrackingId(incoming().releaseToken) &&
+                get(/databases/$(database)/documents/public_bookings/$(incoming().releaseToken)).data.appointmentId == existing().appointmentId &&
+                getAfter(/databases/$(database)/documents/public_bookings/$(incoming().releaseToken)).data.appointmentStatus == 'cancelada'
+              ) ||
+              // Action: Reclaim released or expired hold cell
+              (
+                (existing().status == 'released' || (existing().status == 'hold' && 'expiresAtMs' in existing() && existing().expiresAtMs < request.time.toMillis())) &&
+                incoming().status in ['hold', 'confirmed'] &&
+                (incoming().status != 'hold' || ('expiresAtMs' in incoming() && incoming().expiresAtMs > request.time.toMillis())) &&
+                existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId))
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(claimId);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isAdmin() && isValidId(paymentId);
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId) && isValidPaymentRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().verificationStatus == 'en_verificacion' &&
+            exists(/databases/$(database)/documents/public_bookings/$(incoming().trackingCode)) &&
+            get(/databases/$(database)/documents/public_bookings/$(incoming().trackingCode)).data.appointmentId == incoming().appointmentId
+          )
+        );
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPaymentRecord(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    match /waitlist/{waitlistId} {
+      allow get: if isAdmin() && isValidId(waitlistId);
+      allow list: if isAdmin();
+      allow create: if isValidId(waitlistId) && isValidWaitlistEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/services/$(incoming().serviceId)) && (
+          isAdmin() || incoming().status == 'en_espera'
+        );
+      allow update: if isAdmin() && isValidId(waitlistId) && isValidWaitlistEntry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(waitlistId);
+    }
+
+    match /waitlist_offers/{offerToken} {
+      allow get: if isValidTrackingId(offerToken);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidTrackingId(offerToken) && isValidWaitlistOffer(incoming()) &&
+        incoming().offerToken == offerToken &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidTrackingId(offerToken) && isValidWaitlistOffer(incoming()) &&
+        incoming().offerToken == existing().offerToken &&
+        incoming().waitlistId == existing().waitlistId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().status == 'ofertado' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            incoming().status in ['aceptado', 'cancelado']
+          )
+        );
+      allow delete: if isAdmin() && isValidTrackingId(offerToken);
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isAdmin() && isValidId(notifId);
+      allow list: if isAdmin();
+      allow create: if isValidId(notifId) && isValidAdminNotification(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            incoming().read == false &&
+            incoming().type in ['nueva_solicitud', 'comprobante_enviado', 'cita_cancelada', 'lista_espera', 'verificacion_whatsapp']
+          )
+        );
+      allow update: if isAdmin() && isValidId(notifId) && isValidAdminNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    match /whatsapp_verifications/{token} {
+      allow get: if isValidTrackingId(token);
+      allow list: if isAdmin();
+      allow create: if isValidTrackingId(token) && isValidWhatsAppVerification(incoming()) &&
+        incoming().token == token &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().status == 'pendiente' &&
+            incoming().clientId == '' &&
+            incoming().clientName == '' &&
+            incoming().pendingProfileName == '' &&
+            incoming().verifiedAppointments.size() == 0 &&
+            incoming().expiresAtMs > request.time.toMillis() &&
+            incoming().expiresAtMs <= request.time.toMillis() + 1800000
+          )
+        );
+      allow update: if isValidTrackingId(token) && isValidWhatsAppVerification(incoming()) &&
+        incoming().token == existing().token &&
+        incoming().phoneKey == existing().phoneKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().status == 'verificado' &&
+            existing().expiresAtMs > request.time.toMillis() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pendingProfileName', 'updatedAt']) &&
+            isValidReqStr(incoming().pendingProfileName, 2, 120)
+          )
+        );
+      allow delete: if isAdmin() && isValidTrackingId(token);
+    }
+  }
+}

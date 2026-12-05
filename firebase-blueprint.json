@@ -1,0 +1,372 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized beauty professional administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Studio public profile, schedule, policies, or payment instructions.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["public", "payment_methods"] },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "professionalName": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "enum": ["lashista", "manicurista", "estilista", "maquilladora", "cejas", "integral"] },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "address": { "type": "string", "maxLength": 250 },
+        "googleMapsUrl": { "type": "string", "maxLength": 500 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "instagramHandle": { "type": "string", "maxLength": 80 },
+        "tiktokHandle": { "type": "string", "maxLength": 80 },
+        "bookingSlug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "cancellationPolicy": { "type": "string", "maxLength": 1200 },
+        "noShowPolicy": { "type": "string", "maxLength": 1200 },
+        "depositPolicy": { "type": "string", "maxLength": 1200 },
+        "defaultDepositType": { "type": "string", "enum": ["sin_anticipo", "anticipo_obligatorio", "anticipo_opcional"] },
+        "defaultDepositCalculation": { "type": "string", "enum": ["fijo", "porcentaje"] },
+        "defaultDepositValue": { "type": "number" },
+        "paymentHoldMinutes": { "type": "number" },
+        "defaultBufferMinutes": { "type": "number" },
+        "waitlistOfferMinutes": { "type": "number" },
+        "requireManualConfirmation": { "type": "boolean" },
+        "weeklySchedule": { "type": "object" },
+        "specialDates": { "type": "object" },
+        "accountHolder": { "type": "string", "maxLength": 120 },
+        "nequiNumber": { "type": "string", "maxLength": 40 },
+        "daviplataNumber": { "type": "string", "maxLength": 40 },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "accountType": { "type": "string", "maxLength": 40 },
+        "accountNumber": { "type": "string", "maxLength": 60 },
+        "paymentInstructions": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Catalog service offered by the beauty professional.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 800 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "price": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "prepBufferMinutes": { "type": "number" },
+        "active": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 60 },
+        "specialty": { "type": "string", "maxLength": 40 },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "price", "durationMinutes", "prepBufferMinutes", "active", "createdAt", "updatedAt"]
+    },
+    "ClientProfile": {
+      "title": "ClientProfile",
+      "description": "Private CRM profile for a client, accessible only to the admin.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "phoneKey": { "type": "string", "minLength": 7, "maxLength": 15, "pattern": "^[0-9]{7,15}$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "preferences": { "type": "string", "maxLength": 1000 },
+        "totalAppointments": { "type": "number" },
+        "completedAppointments": { "type": "number" },
+        "cancelledAppointments": { "type": "number" },
+        "noShowCount": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "phone", "totalAppointments", "completedAppointments", "cancelledAppointments", "noShowCount", "totalPaid", "createdAt", "updatedAt"]
+    },
+    "ClientPhoneIndex": {
+      "title": "ClientPhoneIndex",
+      "description": "Zero-PII normalized phone index mapping phoneKey to unique clientId and non-reversible nameHash without exposing profile fields.",
+      "type": "object",
+      "properties": {
+        "phoneKey": { "type": "string", "minLength": 7, "maxLength": 15, "pattern": "^[0-9]{7,15}$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phoneKey", "clientId", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Full appointment record managed by the professional.",
+      "type": "object",
+      "properties": {
+        "trackingCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "clientPhone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "clientEmail": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "servicePrice": { "type": "number" },
+        "serviceDurationMinutes": { "type": "number" },
+        "prepBufferMinutes": { "type": "number" },
+        "totalBlockMinutes": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startMinutes": { "type": "number" },
+        "endMinutes": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "source": { "type": "string", "enum": ["online", "manual_whatsapp", "manual_instagram", "manual_llamada", "manual_presencial"] },
+        "appointmentStatus": { "type": "string", "enum": ["solicitud_recibida", "pendiente_aprobacion", "pendiente_anticipo", "confirmada", "reprogramada", "cancelada", "en_atencion", "realizada", "no_asistio", "vencida"] },
+        "depositType": { "type": "string", "enum": ["sin_anticipo", "anticipo_obligatorio", "anticipo_opcional"] },
+        "depositCalculation": { "type": "string", "enum": ["fijo", "porcentaje", "personalizado"] },
+        "depositValue": { "type": "number" },
+        "depositRequiredAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["no_requiere_anticipo", "anticipo_opcional", "anticipo_pendiente", "comprobante_enviado", "en_verificacion", "anticipo_confirmado", "pago_rechazado", "pago_vencido", "pago_parcial", "pagado_completamente", "saldo_pendiente"] },
+        "holdExpiresAtMs": { "type": "number" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingCode", "clientName", "clientPhone", "serviceId", "serviceName", "servicePrice", "serviceDurationMinutes", "prepBufferMinutes", "totalBlockMinutes", "date", "startMinutes", "endMinutes", "startTime", "endTime", "source", "appointmentStatus", "depositType", "depositCalculation", "depositValue", "depositRequiredAmount", "paidAmount", "balanceDue", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "PublicBooking": {
+      "title": "PublicBooking",
+      "description": "Client-facing private tracking record accessed strictly by unguessable trackingCode.",
+      "type": "object",
+      "properties": {
+        "trackingCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appointmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientFirstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "servicePrice": { "type": "number" },
+        "serviceDurationMinutes": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startMinutes": { "type": "number" },
+        "endMinutes": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "appointmentStatus": { "type": "string", "enum": ["solicitud_recibida", "pendiente_aprobacion", "pendiente_anticipo", "confirmada", "reprogramada", "cancelada", "en_atencion", "realizada", "no_asistio", "vencida"] },
+        "depositType": { "type": "string", "enum": ["sin_anticipo", "anticipo_obligatorio", "anticipo_opcional"] },
+        "depositRequiredAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["no_requiere_anticipo", "anticipo_opcional", "anticipo_pendiente", "comprobante_enviado", "en_verificacion", "anticipo_confirmado", "pago_rechazado", "pago_vencido", "pago_parcial", "pagado_completamente", "saldo_pendiente"] },
+        "holdExpiresAtMs": { "type": "number" },
+        "receiptImageUrl": { "type": "string", "maxLength": 350000 },
+        "receiptMethod": { "type": "string", "maxLength": 40 },
+        "receiptReference": { "type": "string", "maxLength": 80 },
+        "statusNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingCode", "appointmentId", "clientFirstName", "serviceId", "serviceName", "servicePrice", "serviceDurationMinutes", "date", "startMinutes", "endMinutes", "startTime", "endTime", "appointmentStatus", "depositType", "depositRequiredAmount", "paidAmount", "balanceDue", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "BusySlot": {
+      "title": "BusySlot",
+      "description": "Non-PII occupancy interval for real-time schedule availability.",
+      "type": "object",
+      "properties": {
+        "appointmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startMinutes": { "type": "number" },
+        "endMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["hold", "confirmed", "blocked", "released"] },
+        "expiresAtMs": { "type": "number" },
+        "releaseToken": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appointmentId", "date", "startMinutes", "endMinutes", "status", "updatedAt"]
+    },
+    "SlotClaim": {
+      "title": "SlotClaim",
+      "description": "Atomic 15-minute slot lock cell preventing concurrent double-booking.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "minute": { "type": "number" },
+        "appointmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["hold", "confirmed", "blocked", "released"] },
+        "expiresAtMs": { "type": "number" },
+        "releaseToken": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "minute", "appointmentId", "status", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment transaction or submitted transfer receipt linked to an appointment.",
+      "type": "object",
+      "properties": {
+        "appointmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["nequi", "daviplata", "transferencia", "efectivo", "otro"] },
+        "reference": { "type": "string", "maxLength": 80 },
+        "receiptImageUrl": { "type": "string", "maxLength": 350000 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["en_verificacion", "confirmado", "rechazado"] },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appointmentId", "trackingCode", "clientName", "amount", "method", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "First-come first-served waitlist request for a busy time slot.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "desiredStartMinutes": { "type": "number" },
+        "desiredTime": { "type": "string", "maxLength": 10 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceDurationMinutes": { "type": "number" },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "clientPhone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "clientEmail": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["en_espera", "ofertado", "aceptado", "expirado", "cancelado"] },
+        "offerToken": { "type": "string", "maxLength": 40 },
+        "offerExpiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "desiredStartMinutes", "desiredTime", "serviceId", "serviceName", "serviceDurationMinutes", "clientName", "clientPhone", "status", "createdAt", "updatedAt"]
+    },
+    "WaitlistOffer": {
+      "title": "WaitlistOffer",
+      "description": "Token-gated waitlist slot offer allowing a client to accept an opened slot without exposing other waitlist PII.",
+      "type": "object",
+      "properties": {
+        "offerToken": { "type": "string", "minLength": 12, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waitlistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "desiredStartMinutes": { "type": "number" },
+        "desiredTime": { "type": "string", "maxLength": 10 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceDurationMinutes": { "type": "number" },
+        "clientFirstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["ofertado", "aceptado", "expirado", "cancelado"] },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerToken", "waitlistId", "date", "desiredStartMinutes", "desiredTime", "serviceId", "serviceName", "serviceDurationMinutes", "clientFirstName", "status", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Real-time notification feed item for the beauty professional.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["nueva_solicitud", "comprobante_enviado", "cita_cancelada", "cita_proxima", "anticipo_pendiente", "solicitud_por_vencer", "horario_liberado", "pago_registrado", "lista_espera", "verificacion_whatsapp"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 350 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "read", "createdAt"]
+    },
+    "WhatsAppVerification": {
+      "title": "WhatsAppVerification",
+      "description": "Time-limited WhatsApp identity confirmation token unlocking a client's private appointment history and safe name update.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 12, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phoneKey": { "type": "string", "minLength": 7, "maxLength": 15, "pattern": "^[0-9]{7,15}$" },
+        "status": { "type": "string", "enum": ["pendiente", "verificado", "expirado"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "pendingProfileName": { "type": "string", "maxLength": 120 },
+        "verifiedAppointments": { "type": "array" },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "phoneKey", "status", "clientId", "clientName", "pendingProfileName", "verifiedAppointments", "expiresAtMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin user profiles."
+    },
+    "/business_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Studio public profile and payment configuration."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Beauty services catalog."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientProfile" },
+      "description": "Private client profiles and CRM history."
+    },
+    "/clientIndex/{phoneKey}": {
+      "schema": { "$ref": "#/entities/ClientPhoneIndex" },
+      "description": "Zero-PII normalized phone index mapping phoneKey to clientId."
+    },
+    "/client_phone_index/{phoneKey}": {
+      "schema": { "$ref": "#/entities/ClientPhoneIndex" },
+      "description": "Zero-PII normalized phone uniqueness and returning-client check index."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Master appointment records."
+    },
+    "/public_bookings/{trackingCode}": {
+      "schema": { "$ref": "#/entities/PublicBooking" },
+      "description": "Private-link client booking status documents."
+    },
+    "/busy_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/BusySlot" },
+      "description": "Non-PII occupied time intervals for live availability."
+    },
+    "/slot_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/SlotClaim" },
+      "description": "Atomic 15-minute reservation lock cells."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Payment receipts and verified transactions."
+    },
+    "/waitlist/{waitlistId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "First-come first-served waitlist queue."
+    },
+    "/waitlist_offers/{offerToken}": {
+      "schema": { "$ref": "#/entities/WaitlistOffer" },
+      "description": "Token-gated waitlist offer acceptance records."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "In-app notifications for the professional."
+    },
+    "/whatsapp_verifications/{token}": {
+      "schema": { "$ref": "#/entities/WhatsAppVerification" },
+      "description": "Ephemeral WhatsApp verification requests for private client history access."
+    }
+  }
+}
