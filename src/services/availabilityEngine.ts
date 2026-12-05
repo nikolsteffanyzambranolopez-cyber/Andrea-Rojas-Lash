@@ -202,3 +202,185 @@ export function getClaimMinutesList(
   }
   return cells;
 }
+
+export interface GeneralScheduleSlot {
+  startMinutes: number;
+  startTime: string;
+  available: boolean;
+  reason?: string;
+}
+
+export function computeGeneralSlotsForDate(params: {
+  date: string;
+  settings: BusinessPublicSettings;
+  busySlots: BusySlot[];
+  minDurationMinutes?: number;
+  stepMinutes?: number;
+}): {
+  dayEnabled: boolean;
+  dayNote?: string;
+  slots: GeneralScheduleSlot[];
+} {
+  const {
+    date,
+    settings,
+    busySlots,
+    minDurationMinutes = 30,
+    stepMinutes = 30,
+  } = params;
+
+  const dayCfg = getDayScheduleForDate(date, settings);
+  if (!dayCfg.enabled) {
+    return { dayEnabled: false, dayNote: dayCfg.note, slots: [] };
+  }
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  const isToday = date === todayDateStr();
+  const currentMinutesWithLead = now.getHours() * 60 + now.getMinutes() + 15;
+
+  const activeBusy = busySlots.filter(
+    (s) => s.date === date && isSlotActiveBusy(s, nowMs)
+  );
+
+  const breakIntervals = dayCfg.breaks.map((b) => ({
+    start: timeToMinutes(b.start),
+    end: timeToMinutes(b.end),
+  }));
+
+  const slots: GeneralScheduleSlot[] = [];
+
+  for (
+    let start = dayCfg.startMinutes;
+    start + minDurationMinutes <= dayCfg.endMinutes;
+    start += stepMinutes
+  ) {
+    if (isToday && start < currentMinutesWithLead) {
+      continue;
+    }
+
+    const windowEnd = start + stepMinutes;
+    const hitsBreak = breakIntervals.some((br) =>
+      intervalsOverlap(start, windowEnd, br.start, br.end)
+    );
+    if (hitsBreak) {
+      continue;
+    }
+
+    const hitsBusy = activeBusy.some((busy) =>
+      intervalsOverlap(start, start + minDurationMinutes, busy.startMinutes, busy.endMinutes)
+    );
+
+    slots.push({
+      startMinutes: start,
+      startTime: minutesToTime(start),
+      available: !hitsBusy,
+      reason: hitsBusy ? 'Ocupado' : undefined,
+    });
+  }
+
+  return { dayEnabled: true, dayNote: dayCfg.note, slots };
+}
+
+export function doesServiceFitAtSlot(params: {
+  date: string;
+  startMinutes: number;
+  service: ServiceItem;
+  settings: BusinessPublicSettings;
+  busySlots: BusySlot[];
+  ignoreAppointmentId?: string;
+}): {
+  fits: boolean;
+  reason?: string;
+  endMinutes: number;
+  blockEndMinutes: number;
+} {
+  const {
+    date,
+    startMinutes,
+    service,
+    settings,
+    busySlots,
+    ignoreAppointmentId,
+  } = params;
+
+  const prepBuffer =
+    typeof service.prepBufferMinutes === 'number'
+      ? service.prepBufferMinutes
+      : settings.defaultBufferMinutes;
+  const serviceDuration = service.durationMinutes;
+  const endMinutes = startMinutes + serviceDuration;
+  const blockEndMinutes = Math.min(1440, startMinutes + serviceDuration + prepBuffer);
+
+  const dayCfg = getDayScheduleForDate(date, settings);
+  if (!dayCfg.enabled) {
+    return {
+      fits: false,
+      reason: dayCfg.note || 'Día sin atención programada.',
+      endMinutes,
+      blockEndMinutes,
+    };
+  }
+
+  if (startMinutes < dayCfg.startMinutes || endMinutes > dayCfg.endMinutes) {
+    return {
+      fits: false,
+      reason: 'La duración de este servicio supera la hora de cierre.',
+      endMinutes,
+      blockEndMinutes,
+    };
+  }
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  const isToday = date === todayDateStr();
+  const currentMinutesWithLead = now.getHours() * 60 + now.getMinutes() + 15;
+  if (isToday && startMinutes < currentMinutesWithLead) {
+    return {
+      fits: false,
+      reason: 'Este horario ya pasó.',
+      endMinutes,
+      blockEndMinutes,
+    };
+  }
+
+  const breakIntervals = dayCfg.breaks.map((b) => ({
+    start: timeToMinutes(b.start),
+    end: timeToMinutes(b.end),
+  }));
+  const hitsBreak = breakIntervals.some((br) =>
+    intervalsOverlap(startMinutes, endMinutes, br.start, br.end)
+  );
+  if (hitsBreak) {
+    return {
+      fits: false,
+      reason: 'Coincide con una pausa de descanso del estudio.',
+      endMinutes,
+      blockEndMinutes,
+    };
+  }
+
+  const activeBusy = busySlots.filter(
+    (s) =>
+      s.date === date &&
+      s.appointmentId !== ignoreAppointmentId &&
+      isSlotActiveBusy(s, nowMs)
+  );
+  const hitsBusy = activeBusy.some((busy) =>
+    intervalsOverlap(startMinutes, blockEndMinutes, busy.startMinutes, busy.endMinutes)
+  );
+  if (hitsBusy) {
+    return {
+      fits: false,
+      reason: 'Se cruza con otro turno ya reservado.',
+      endMinutes,
+      blockEndMinutes,
+    };
+  }
+
+  return {
+    fits: true,
+    endMinutes,
+    blockEndMinutes,
+  };
+}

@@ -9,11 +9,9 @@ import {
 } from './firebase';
 import {
   DEFAULT_LASH_SERVICES,
-  DEFAULT_PAYMENT_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
 } from './services/defaultData';
 import type {
-  BusinessPaymentSettings,
   BusinessPublicSettings,
   BusySlot,
   ServiceItem,
@@ -36,12 +34,11 @@ function isAdminRouteActive(): boolean {
 function MainApp() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const initialTrackingCode = params.get('reserva') || '';
-  const initialOfferToken = params.get('oferta') || '';
   const initialVerificationToken = params.get('verificacion') || '';
   const initialAdminRoute = useMemo(() => isAdminRouteActive(), []);
 
   const hasClientDeepLink = Boolean(
-    initialTrackingCode || initialOfferToken || initialVerificationToken
+    initialTrackingCode || initialVerificationToken
   );
 
   const [mode, setMode] = useState<AppMode>(
@@ -61,8 +58,6 @@ function MainApp() {
   // Shared real-time public data
   const [publicSettings, setPublicSettings] =
     useState<BusinessPublicSettings>(DEFAULT_PUBLIC_SETTINGS);
-  const [paymentSettings, setPaymentSettings] =
-    useState<BusinessPaymentSettings>(DEFAULT_PAYMENT_SETTINGS);
   const [services, setServices] = useState<ServiceItem[]>(
     DEFAULT_LASH_SERVICES.map((s) => ({ ...s }))
   );
@@ -200,16 +195,6 @@ function MainApp() {
       (err) => handleFirestoreError(err, OperationType.GET, 'business_settings/public')
     );
 
-    const unsubPaySettings = onSnapshot(
-      doc(db, 'business_settings', 'payment_methods'),
-      (snap) => {
-        if (snap.exists()) {
-          setPaymentSettings(snap.data() as BusinessPaymentSettings);
-        }
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, 'business_settings/payment_methods')
-    );
-
     const servicesQuery = isAuthorizedAdmin
       ? collection(db, 'services')
       : query(collection(db, 'services'), where('active', '==', true));
@@ -254,7 +239,6 @@ function MainApp() {
 
     return () => {
       unsubPubSettings();
-      unsubPaySettings();
       unsubServices();
       unsubBusy();
     };
@@ -306,7 +290,6 @@ function MainApp() {
     return (
       <AdminShell
         settings={publicSettings}
-        paymentSettings={paymentSettings}
         services={services}
         busySlots={busySlots}
         onRefreshAuth={handleRefreshAuth}
@@ -322,13 +305,11 @@ function MainApp() {
   return (
     <PublicBookingPage
       settings={publicSettings}
-      paymentSettings={paymentSettings}
       services={services}
       busySlots={busySlots}
       servicesSeededInDb={servicesSeededInDb}
       publicAuthError={publicAuthError}
       initialTrackingCode={initialTrackingCode}
-      initialOfferToken={initialOfferToken}
       initialVerificationToken={initialVerificationToken}
       initialShowTracking={openTrackingOnPublic}
       onBackToWelcome={() => navigateToMode('welcome')}

@@ -7,13 +7,11 @@ import {
   query,
 } from 'firebase/firestore';
 import {
-  BarChart3,
   Bell,
   Calendar,
   CalendarDays,
   Check,
   Clock,
-  CreditCard,
   ExternalLink,
   LayoutDashboard,
   ListChecks,
@@ -23,71 +21,51 @@ import {
   Search,
   Settings,
   Share2,
-  ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType } from '../../firebase';
-import { computeAvailableSlotsForDate } from '../../services/availabilityEngine';
 import {
   ensureAdminAndInitialData,
   markAllNotificationsRead,
   syncPublicUpdatesAndExpirations,
 } from '../../services/bookingEngine';
-import type {
-  AdminNotification,
-  Appointment,
-  AppointmentStatus,
-  BusinessPaymentSettings,
-  BusinessPublicSettings,
-  BusySlot,
-  ClientProfile,
-  PaymentRecord,
-  PublicBooking,
-  ServiceItem,
-  WaitlistEntry,
-  WhatsAppVerification,
+import {
+  APPOINTMENT_STATUS_META,
+  type AdminNotification,
+  type Appointment,
+  type AppointmentStatus,
+  type BusinessPublicSettings,
+  type BusySlot,
+  type ClientProfile,
+  type PublicBooking,
+  type ServiceItem,
+  type WhatsAppVerification,
 } from '../../types/beautyAgenda';
 import {
-  addDaysToDateStr,
-  formatCOP,
+  formatShortDateEs,
   formatTime12h,
   getMondayOfWeek,
   todayDateStr,
 } from '../../utils/formatters';
-import { AppointmentStatusTag, PaymentStatusTag } from '../StatusLabel';
+import { AppointmentStatusTag } from '../StatusLabel';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { StudioImage } from '../StudioImage';
 import { AdminAvailabilityView } from './AdminAvailabilityView';
 import { AdminCalendarView } from './AdminCalendarView';
 import { AdminClientsView } from './AdminClientsView';
-import { AdminPaymentsView } from './AdminPaymentsView';
-import { AdminReportsView } from './AdminReportsView';
-import { AdminSecurityView } from './AdminSecurityView';
 import { AdminServicesView } from './AdminServicesView';
 import { AdminSettingsView } from './AdminSettingsView';
-import { AdminWaitlistView } from './AdminWaitlistView';
 import { AppointmentDetailModal } from './AppointmentDetailModal';
 import { ManualAppointmentModal } from './ManualAppointmentModal';
 import { WeeklyScheduleShareModal } from './WeeklyScheduleShareModal';
 
-type AdminTab =
-  | 'dashboard'
-  | 'citas'
-  | 'calendario'
-  | 'clientas'
-  | 'servicios'
-  | 'disponibilidad'
-  | 'pagos'
-  | 'espera'
-  | 'reportes'
-  | 'seguridad'
-  | 'configuracion';
+type AdminTab = 'inicio' | 'agenda' | 'clientas' | 'servicios' | 'configuracion';
+type AgendaSubTab = 'calendario' | 'citas' | 'horarios';
 
 interface AdminShellProps {
   settings: BusinessPublicSettings;
-  paymentSettings: BusinessPaymentSettings;
   services: ServiceItem[];
   busySlots: BusySlot[];
   onRefreshAuth: () => Promise<void>;
@@ -95,16 +73,22 @@ interface AdminShellProps {
   onSwitchToPublic: () => void;
 }
 
+const PENDING_CONFIRMATION_STATUSES: AppointmentStatus[] = [
+  'solicitud_recibida',
+  'pendiente_aprobacion',
+  'pendiente_anticipo',
+];
+
 export function AdminShell({
   settings,
-  paymentSettings,
   services,
   busySlots,
   onRefreshAuth,
   onBackToWelcome,
   onSwitchToPublic,
 }: AdminShellProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AdminTab>('inicio');
+  const [agendaSubTab, setAgendaSubTab] = useState<AgendaSubTab>('calendario');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -112,8 +96,6 @@ export function AdminShell({
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [publicBookings, setPublicBookings] = useState<PublicBooking[]>([]);
   const [clients, setClients] = useState<ClientProfile[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [whatsappVerifications, setWhatsappVerifications] = useState<WhatsAppVerification[]>([]);
 
@@ -124,7 +106,7 @@ export function AdminShell({
   const [manualInitialClientId, setManualInitialClientId] = useState<string | undefined>(undefined);
   const [shareScheduleOpen, setShareScheduleOpen] = useState(false);
 
-  // Appointments list filters
+  // Appointments list filters inside Agenda -> Citas y solicitudes
   const [aptSearch, setAptSearch] = useState('');
   const [aptStatusFilter, setAptStatusFilter] = useState<string>('todos');
 
@@ -159,26 +141,6 @@ export function AdminShell({
       (err) => handleFirestoreError(err, OperationType.LIST, 'clients')
     );
 
-    const unsubPayments = onSnapshot(
-      query(collection(db, 'payments'), orderBy('createdAt', 'desc')),
-      (snap) => {
-        setPayments(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PaymentRecord, 'id'>) }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'payments')
-    );
-
-    const unsubWaitlist = onSnapshot(
-      collection(db, 'waitlist'),
-      (snap) => {
-        setWaitlist(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WaitlistEntry, 'id'>) }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'waitlist')
-    );
-
     const unsubNotifs = onSnapshot(
       query(collection(db, 'notifications'), orderBy('createdAt', 'desc')),
       (snap) => {
@@ -205,14 +167,12 @@ export function AdminShell({
       unsubApts();
       unsubPub();
       unsubClients();
-      unsubPayments();
-      unsubWaitlist();
       unsubNotifs();
       unsubVerifications();
     };
   }, []);
 
-  // Reconcile client actions, returning-client names, profile edits & expired holds in real time
+  // Reconcile client actions, returning-client names & WhatsApp verifications
   useEffect(() => {
     if (appointments.length === 0 && whatsappVerifications.length === 0) return;
     void syncPublicUpdatesAndExpirations(
@@ -255,8 +215,8 @@ export function AdminShell({
 
   const today = todayDateStr();
 
-  // Dashboard computed metrics
-  const dashboardStats = useMemo(() => {
+  // Simplified Inicio summary metrics
+  const homeSummary = useMemo(() => {
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
 
@@ -269,65 +229,6 @@ export function AdminShell({
       )
       .sort((a, b) => a.startMinutes - b.startMinutes);
 
-    const nextClient =
-      todayApts.find((a) => a.startMinutes >= nowMins - 15) ||
-      appointments
-        .filter(
-          (a) =>
-            a.date > today &&
-            a.appointmentStatus !== 'cancelada' &&
-            a.appointmentStatus !== 'vencida'
-        )
-        .sort((a, b) =>
-          a.date === b.date ? a.startMinutes - b.startMinutes : a.date.localeCompare(b.date)
-        )[0] ||
-      null;
-
-    const pendingCount = appointments.filter((a) =>
-      ['solicitud_recibida', 'pendiente_aprobacion', 'pendiente_anticipo'].includes(
-        a.appointmentStatus
-      )
-    ).length;
-    const confirmedCount = appointments.filter(
-      (a) => a.appointmentStatus === 'confirmada' || a.appointmentStatus === 'reprogramada'
-    ).length;
-    const newRequestsCount = appointments.filter(
-      (a) => a.appointmentStatus === 'solicitud_recibida'
-    ).length;
-    const cancelledCount = appointments.filter(
-      (a) => a.appointmentStatus === 'cancelada'
-    ).length;
-    const pendingDepositsCount = appointments.filter(
-      (a) =>
-        a.paymentStatus === 'anticipo_pendiente' &&
-        a.appointmentStatus !== 'cancelada' &&
-        a.appointmentStatus !== 'vencida'
-    ).length;
-    const receiptsToVerifyCount = payments.filter(
-      (p) => p.verificationStatus === 'en_verificacion'
-    ).length;
-    const totalRevenue = appointments.reduce((sum, a) => sum + (a.paidAmount || 0), 0);
-
-    const weekEnd = addDaysToDateStr(today, 6);
-    const weekApts = appointments.filter(
-      (a) =>
-        a.date >= today &&
-        a.date <= weekEnd &&
-        a.appointmentStatus !== 'cancelada' &&
-        a.appointmentStatus !== 'vencida'
-    );
-
-    const referenceService = services.find((s) => s.active) || services[0];
-    const todaySlots = referenceService
-      ? computeAvailableSlotsForDate({
-          date: today,
-          service: referenceService,
-          settings,
-          busySlots,
-          stepMinutes: 60,
-        })
-      : { dayEnabled: false, slots: [] };
-
     const upcomingApts = appointments
       .filter(
         (a) =>
@@ -336,64 +237,73 @@ export function AdminShell({
       )
       .sort((a, b) =>
         a.date === b.date ? a.startMinutes - b.startMinutes : a.date.localeCompare(b.date)
-      )
-      .slice(0, 6);
+      );
 
-    const availableTodaySlots = todaySlots.slots.filter((s) => s.available);
+    const nextAppointment = upcomingApts[0] || null;
+
+    const pendingRequests = appointments
+      .filter((a) => PENDING_CONFIRMATION_STATUSES.includes(a.appointmentStatus))
+      .sort((a, b) =>
+        a.date === b.date ? a.startMinutes - b.startMinutes : a.date.localeCompare(b.date)
+      );
 
     return {
       todayApts,
-      upcomingApts,
-      nextClient,
-      pendingCount,
-      confirmedCount,
-      newRequestsCount,
-      cancelledCount,
-      pendingDepositsCount,
-      receiptsToVerifyCount,
-      totalRevenue,
-      weekCount: weekApts.length,
-      todayFreeSlots: availableTodaySlots.length,
-      todayBusySlots: todaySlots.slots.filter((s) => !s.available).length,
-      availableTodaySlots,
-      todayDayEnabled: todaySlots.dayEnabled,
+      nextAppointment,
+      pendingRequests,
+      upcomingApts: upcomingApts.slice(0, 6),
     };
-  }, [appointments, payments, services, settings, busySlots, today]);
+  }, [appointments, today]);
 
   const filteredAppointments = useMemo(() => {
     const q = aptSearch.trim().toLowerCase();
-    return appointments.filter((a) => {
-      if (aptStatusFilter !== 'todos') {
-        if (aptStatusFilter === 'nuevas') {
-          if (!['solicitud_recibida', 'pendiente_aprobacion', 'pendiente_anticipo'].includes(a.appointmentStatus)) {
+    return appointments
+      .filter((a) => {
+        if (aptStatusFilter !== 'todos') {
+          if (aptStatusFilter === 'pendientes') {
+            if (!PENDING_CONFIRMATION_STATUSES.includes(a.appointmentStatus)) {
+              return false;
+            }
+          } else if (a.appointmentStatus !== aptStatusFilter) {
             return false;
           }
-        } else if (a.appointmentStatus !== aptStatusFilter) {
-          return false;
         }
-      }
-      if (!q) return true;
-      return (
-        a.clientName.toLowerCase().includes(q) ||
-        a.clientPhone.toLowerCase().includes(q) ||
-        a.serviceName.toLowerCase().includes(q) ||
-        a.trackingCode.toLowerCase().includes(q)
+        if (!q) return true;
+        const resolvedName = resolveClientName(a).toLowerCase();
+        return (
+          resolvedName.includes(q) ||
+          a.clientPhone.toLowerCase().includes(q) ||
+          a.serviceName.toLowerCase().includes(q) ||
+          a.trackingCode.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) =>
+        a.date === b.date ? b.startMinutes - a.startMinutes : b.date.localeCompare(a.date)
       );
-    });
-  }, [appointments, aptSearch, aptStatusFilter]);
+  }, [appointments, aptSearch, aptStatusFilter, clientMap]);
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
-    { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
-    { id: 'citas', label: 'Citas y solicitudes', icon: ListChecks, badge: dashboardStats.newRequestsCount },
-    { id: 'calendario', label: 'Calendario', icon: Calendar },
-    { id: 'clientas', label: 'Mis clientas', icon: Users, badge: pendingVerificationsCount },
+  // Strictly 5 top-level sections
+  const navItems: Array<{
+    id: AdminTab;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+  }> = [
+    { id: 'inicio', label: 'Inicio', icon: LayoutDashboard },
+    {
+      id: 'agenda',
+      label: 'Agenda',
+      icon: CalendarDays,
+      badge: homeSummary.pendingRequests.length,
+    },
+    {
+      id: 'clientas',
+      label: 'Clientas',
+      icon: Users,
+      badge: pendingVerificationsCount,
+    },
     { id: 'servicios', label: 'Servicios', icon: Sparkles },
-    { id: 'disponibilidad', label: 'Disponibilidad', icon: Clock },
-    { id: 'pagos', label: 'Pagos y anticipos', icon: CreditCard, badge: dashboardStats.receiptsToVerifyCount },
-    { id: 'espera', label: 'Lista de espera', icon: CalendarDays, badge: waitlist.filter((w) => w.status === 'en_espera').length },
-    { id: 'reportes', label: 'Reportes', icon: BarChart3 },
-    { id: 'seguridad', label: 'Seguridad y acceso', icon: ShieldCheck },
-    { id: 'configuracion', label: 'Mi perfil y ajustes', icon: Settings },
+    { id: 'configuracion', label: 'Configuración', icon: Settings },
   ];
 
   const activeNavLabel = navItems.find((n) => n.id === activeTab)?.label || 'Panel';
@@ -402,6 +312,12 @@ export function AdminShell({
     setManualInitialDate(date);
     setManualInitialClientId(clientId);
     setManualModalOpen(true);
+  };
+
+  const openPendingInAgenda = () => {
+    setAptStatusFilter('pendientes');
+    setAgendaSubTab('citas');
+    setActiveTab('agenda');
   };
 
   return (
@@ -531,7 +447,9 @@ export function AdminShell({
                         {item.label}
                       </span>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="text-xs font-mono">{item.badge}</span>
+                        <span className="text-xs font-mono font-semibold text-[#9D5C63]">
+                          {item.badge}
+                        </span>
                       )}
                     </button>
                   );
@@ -576,7 +494,7 @@ export function AdminShell({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-[#E8E2DC] px-5 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="h-16 bg-white border-b border-[#E8E2DC] px-4 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -596,7 +514,7 @@ export function AdminShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0 relative">
+          <div className="flex items-center gap-2.5 shrink-0 relative">
             <button
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
@@ -614,7 +532,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => openManualModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               Nueva cita
@@ -664,233 +582,194 @@ export function AdminShell({
           </div>
         </header>
 
-        <main className="p-5 sm:p-8 flex-1 max-w-7xl w-full mx-auto">
-          {/* DASHBOARD */}
-          {activeTab === 'dashboard' && (
+        <main className="p-4 sm:p-8 flex-1 max-w-7xl w-full mx-auto">
+          {/* 1. INICIO */}
+          {activeTab === 'inicio' && (
             <div className="space-y-6">
-              {/* Quick Actions */}
+              {/* Quick Access */}
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => openManualModal()}
-                  className="px-3.5 py-2 text-xs font-medium bg-[#1F1B1A] text-white rounded-lg hover:bg-[#9D5C63]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] transition-colors"
                 >
-                  + Agendar cita manual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('clientas')}
-                  className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
-                >
-                  Registrar clienta
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('calendario')}
-                  className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
-                >
-                  Consultar calendario
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShareScheduleOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#F7ECEE] text-[#7E454B] border border-[#DFC5C8] rounded-lg hover:bg-[#9D5C63] hover:text-white transition-colors"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  Compartir agenda semanal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('servicios')}
-                  className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
-                >
-                  Administrar servicios
+                  <Plus className="w-4 h-4" />
+                  Crear una cita
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setAptStatusFilter('nuevas');
-                    setActiveTab('citas');
+                    setAgendaSubTab('calendario');
+                    setActiveTab('agenda');
                   }}
-                  className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-medium bg-white border border-[#E8E2DC] text-[#1F1B1A] rounded-lg hover:border-[#9D5C63] transition-colors"
                 >
-                  Revisar solicitudes ({dashboardStats.newRequestsCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('pagos')}
-                  className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
-                >
-                  Consultar pagos ({dashboardStats.receiptsToVerifyCount} por verificar)
+                  <CalendarDays className="w-4 h-4 text-[#9D5C63]" />
+                  Consultar agenda
                 </button>
               </div>
 
-              {/* KPI Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 tabular-nums">
+              {/* Essential 3 Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
                 <div className="bg-white border border-[#E8E2DC] rounded-xl p-5">
-                  <span className="text-xs text-[#6E6560] block">Citas hoy</span>
+                  <span className="text-xs text-[#6E6560] block">Citas del día</span>
                   <span className="text-2xl font-semibold text-[#1F1B1A] mt-1 block">
-                    {dashboardStats.todayApts.length}
+                    {homeSummary.todayApts.length}
                   </span>
-                  <span className="text-[11px] text-[#6E6560] mt-1 block">
-                    {dashboardStats.todayFreeSlots} libres · {dashboardStats.todayBusySlots} ocupados
+                  <span className="text-[11px] text-[#6E6560] mt-1 block capitalize">
+                    Hoy · {formatShortDateEs(today)}
                   </span>
                 </div>
 
                 <div className="bg-white border border-[#E8E2DC] rounded-xl p-5">
-                  <span className="text-xs text-[#6E6560] block">Próxima clienta</span>
-                  {dashboardStats.nextClient ? (
-                    <>
-                      <span className="text-base font-semibold text-[#1F1B1A] mt-1 block truncate">
-                        {resolveClientName(dashboardStats.nextClient)}
+                  <span className="text-xs text-[#6E6560] block">Próxima cita</span>
+                  {homeSummary.nextAppointment ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedAppointmentId(homeSummary.nextAppointment!.id)
+                      }
+                      className="text-left w-full group mt-1"
+                    >
+                      <span className="text-base font-semibold text-[#1F1B1A] group-hover:text-[#9D5C63] block truncate">
+                        {resolveClientName(homeSummary.nextAppointment)}
                       </span>
-                      <span className="text-[11px] text-[#9D5C63] mt-0.5 block">
-                        {dashboardStats.nextClient.date === today
+                      <span className="text-xs text-[#6E6560] block truncate">
+                        {homeSummary.nextAppointment.serviceName}
+                      </span>
+                      <span className="text-[11px] font-medium text-[#9D5C63] mt-0.5 block">
+                        {homeSummary.nextAppointment.date === today
                           ? 'Hoy'
-                          : dashboardStats.nextClient.date}{' '}
-                        · {formatTime12h(dashboardStats.nextClient.startMinutes)}
+                          : formatShortDateEs(homeSummary.nextAppointment.date)}{' '}
+                        · {formatTime12h(homeSummary.nextAppointment.startMinutes)}
                       </span>
-                    </>
+                    </button>
                   ) : (
-                    <span className="text-sm text-[#6E6560] mt-2 block">Sin próximas citas</span>
+                    <span className="text-sm text-[#6E6560] mt-2 block">
+                      Sin próximas citas activas
+                    </span>
                   )}
                 </div>
 
-                <div className="bg-white border border-[#E8E2DC] rounded-xl p-5">
-                  <span className="text-xs text-[#6E6560] block">Ingresos registrados</span>
-                  <span className="text-2xl font-semibold text-emerald-700 mt-1 block">
-                    {formatCOP(dashboardStats.totalRevenue)}
+                <button
+                  type="button"
+                  onClick={openPendingInAgenda}
+                  className="bg-white border border-[#E8E2DC] hover:border-[#9D5C63] rounded-xl p-5 text-left transition-colors"
+                >
+                  <span className="text-xs text-[#6E6560] block">
+                    Solicitudes pendientes de confirmación
                   </span>
-                  <span className="text-[11px] text-[#6E6560] mt-1 block">
-                    Semana: {dashboardStats.weekCount} citas activas
-                  </span>
-                </div>
-
-                <div className="bg-white border border-[#E8E2DC] rounded-xl p-5">
-                  <span className="text-xs text-[#6E6560] block">Comprobantes / anticipos</span>
                   <span className="text-2xl font-semibold text-[#9D5C63] mt-1 block">
-                    {dashboardStats.receiptsToVerifyCount} / {dashboardStats.pendingDepositsCount}
+                    {homeSummary.pendingRequests.length}
                   </span>
-                  <span className="text-[11px] text-[#6E6560] mt-1 block">
-                    Por verificar / anticipo pendiente
+                  <span className="text-[11px] text-[#9D5C63] font-medium mt-1 block">
+                    {homeSummary.pendingRequests.length > 0
+                      ? 'Revisar y confirmar en Agenda →'
+                      : 'Todo al día'}
                   </span>
-                </div>
+                </button>
               </div>
 
-              {/* Status Counters Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white border border-[#E8E2DC] rounded-xl p-4 text-sm tabular-nums">
-                <div>
-                  <span className="text-xs text-[#6E6560] block">Solicitudes nuevas</span>
-                  <span className="font-semibold text-[#1F1B1A]">{dashboardStats.newRequestsCount}</span>
-                </div>
-                <div>
-                  <span className="text-xs text-[#6E6560] block">Citas pendientes</span>
-                  <span className="font-semibold text-amber-700">{dashboardStats.pendingCount}</span>
-                </div>
-                <div>
-                  <span className="text-xs text-[#6E6560] block">Citas confirmadas</span>
-                  <span className="font-semibold text-emerald-700">{dashboardStats.confirmedCount}</span>
-                </div>
-                <div>
-                  <span className="text-xs text-[#6E6560] block">Citas canceladas</span>
-                  <span className="font-semibold text-rose-700">{dashboardStats.cancelledCount}</span>
-                </div>
-              </div>
-
-              {/* Today's Agenda + Upcoming + Available Slots */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-7 bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
+              {/* Clean 2-Column Agenda Overview: Citas del día + Próximas citas */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white border border-[#E8E2DC] rounded-xl p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="font-editorial text-2xl font-semibold text-[#1F1B1A]">
-                      Próximas citas
+                      Citas de hoy
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('calendario')}
+                      onClick={() => openManualModal(today)}
                       className="text-xs font-medium text-[#9D5C63] hover:underline"
                     >
-                      Calendario semanal
+                      + Agendar hoy
                     </button>
                   </div>
 
-                  {dashboardStats.upcomingApts.length === 0 ? (
-                    <div className="py-8 text-center text-sm text-[#6E6560]">
-                      No tienes próximas citas activas registradas.
-                    </div>
+                  {homeSummary.todayApts.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-[#6E6560]">
+                      No tienes citas programadas para hoy.
+                    </p>
                   ) : (
                     <div className="divide-y divide-[#E8E2DC] border border-[#E8E2DC] rounded-lg">
-                      {dashboardStats.upcomingApts.map((apt) => (
+                      {homeSummary.todayApts.map((apt) => (
                         <button
                           key={apt.id}
                           type="button"
                           onClick={() => setSelectedAppointmentId(apt.id)}
-                          className="w-full text-left p-4 hover:bg-[#FAF8F6] flex flex-wrap items-center justify-between gap-4"
+                          className="w-full text-left p-3.5 sm:p-4 hover:bg-[#FAF8F6] flex flex-wrap items-center justify-between gap-3"
                         >
-                          <div className="flex items-center gap-4">
-                            <div className="w-24 shrink-0 tabular-nums">
-                              <span className="font-mono text-xs text-[#6E6560] block">
-                                {apt.date === today ? 'Hoy' : apt.date}
-                              </span>
-                              <span className="font-mono text-sm font-semibold text-[#1F1B1A]">
-                                {formatTime12h(apt.startMinutes)}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="font-medium text-sm text-[#1F1B1A] block">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="font-mono text-sm font-semibold text-[#1F1B1A] tabular-nums shrink-0">
+                              {formatTime12h(apt.startMinutes)}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-medium text-sm text-[#1F1B1A] block truncate">
                                 {resolveClientName(apt)}
                               </span>
-                              <span className="text-xs text-[#6E6560]">{apt.serviceName}</span>
+                              <span className="text-xs text-[#6E6560] block truncate">
+                                {apt.serviceName}
+                              </span>
                             </div>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <AppointmentStatusTag status={apt.appointmentStatus} />
-                            <PaymentStatusTag status={apt.paymentStatus} />
-                          </div>
+                          <AppointmentStatusTag status={apt.appointmentStatus} />
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <div className="lg:col-span-5 bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
+                <div className="bg-white border border-[#E8E2DC] rounded-xl p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="font-editorial text-2xl font-semibold text-[#1F1B1A]">
-                      Horarios disponibles hoy
+                      Próximas citas
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('disponibilidad')}
+                      onClick={() => {
+                        setAgendaSubTab('calendario');
+                        setActiveTab('agenda');
+                      }}
                       className="text-xs font-medium text-[#9D5C63] hover:underline"
                     >
-                      Ajustar horario
+                      Ver agenda semanal
                     </button>
                   </div>
 
-                  {!dashboardStats.todayDayEnabled ? (
-                    <div className="py-6 text-center text-xs text-[#6E6560] bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg">
-                      Hoy figura como día sin atención programada (Lunes a Sábado según tu disponibilidad).
-                    </div>
-                  ) : dashboardStats.availableTodaySlots.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-[#6E6560] bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg">
-                      Todos los espacios de hoy están cubiertos.
-                    </div>
+                  {homeSummary.upcomingApts.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-[#6E6560]">
+                      No tienes próximas citas activas registradas.
+                    </p>
                   ) : (
-                    <div className="space-y-3">
-                      <p className="text-xs text-[#6E6560]">
-                        Haz clic en cualquier espacio libre para registrar una cita manual:
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {dashboardStats.availableTodaySlots.map((slot) => (
-                          <button
-                            key={slot.startMinutes}
-                            type="button"
-                            onClick={() => openManualModal(today)}
-                            className="py-2 px-3 rounded-lg border border-[#E8E2DC] bg-[#FAF8F6] text-xs font-medium text-[#1F1B1A] hover:border-[#9D5C63] hover:bg-[#F7ECEE]/50 tabular-nums transition-colors"
-                          >
-                            {formatTime12h(slot.startMinutes)}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="divide-y divide-[#E8E2DC] border border-[#E8E2DC] rounded-lg">
+                      {homeSummary.upcomingApts.map((apt) => (
+                        <button
+                          key={apt.id}
+                          type="button"
+                          onClick={() => setSelectedAppointmentId(apt.id)}
+                          className="w-full text-left p-3.5 sm:p-4 hover:bg-[#FAF8F6] flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-20 shrink-0 tabular-nums">
+                              <span className="text-[11px] text-[#6E6560] block capitalize">
+                                {apt.date === today ? 'Hoy' : formatShortDateEs(apt.date)}
+                              </span>
+                              <span className="font-mono text-xs sm:text-sm font-semibold text-[#1F1B1A]">
+                                {formatTime12h(apt.startMinutes)}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-medium text-sm text-[#1F1B1A] block truncate">
+                                {resolveClientName(apt)}
+                              </span>
+                              <span className="text-xs text-[#6E6560] block truncate">
+                                {apt.serviceName}
+                              </span>
+                            </div>
+                          </div>
+                          <AppointmentStatusTag status={apt.appointmentStatus} />
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -898,166 +777,273 @@ export function AdminShell({
             </div>
           )}
 
-          {/* APPOINTMENTS TABLE */}
-          {activeTab === 'citas' && (
-            <div className="space-y-4">
-              <div className="bg-white border border-[#E8E2DC] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="relative flex-1 min-w-[220px]">
-                  <Search className="w-4 h-4 text-[#6E6560] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={aptSearch}
-                    onChange={(e) => setAptSearch(e.target.value)}
-                    placeholder="Buscar por clienta, celular, servicio o código..."
-                    className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
-                  />
+          {/* 2. AGENDA (Calendario semanal, Citas y solicitudes, Horarios y bloqueos, Compartir imagen) */}
+          {activeTab === 'agenda' && (
+            <div className="space-y-5">
+              <div className="bg-white border border-[#E8E2DC] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAgendaSubTab('calendario')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
+                      agendaSubTab === 'calendario'
+                        ? 'bg-[#1F1B1A] text-white'
+                        : 'text-[#6E6560] hover:bg-[#FAF8F6] hover:text-[#1F1B1A]'
+                    }`}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    Calendario semanal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgendaSubTab('citas')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
+                      agendaSubTab === 'citas'
+                        ? 'bg-[#1F1B1A] text-white'
+                        : 'text-[#6E6560] hover:bg-[#FAF8F6] hover:text-[#1F1B1A]'
+                    }`}
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    Citas y solicitudes
+                    {homeSummary.pendingRequests.length > 0 && (
+                      <span
+                        className={`ml-1 px-1.5 py-0.5 text-[10px] font-mono rounded ${
+                          agendaSubTab === 'citas'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-[#F7ECEE] text-[#7E454B]'
+                        }`}
+                      >
+                        {homeSummary.pendingRequests.length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgendaSubTab('horarios')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
+                      agendaSubTab === 'horarios'
+                        ? 'bg-[#1F1B1A] text-white'
+                        : 'text-[#6E6560] hover:bg-[#FAF8F6] hover:text-[#1F1B1A]'
+                    }`}
+                  >
+                    <Clock className="w-4 h-4" />
+                    Horarios y bloqueos
+                  </button>
                 </div>
 
-                <select
-                  value={aptStatusFilter}
-                  onChange={(e) => setAptStatusFilter(e.target.value)}
-                  className="px-3 py-2 text-xs bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                <button
+                  type="button"
+                  onClick={() => setShareScheduleOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#F7ECEE] text-[#7E454B] border border-[#DFC5C8] rounded-lg hover:bg-[#9D5C63] hover:text-white transition-colors whitespace-nowrap"
                 >
-                  <option value="todos">Todos los estados</option>
-                  <option value="nuevas">Solicitudes y pendientes</option>
-                  {(
-                    [
-                      'solicitud_recibida',
-                      'pendiente_anticipo',
-                      'confirmada',
-                      'reprogramada',
-                      'realizada',
-                      'cancelada',
-                      'no_asistio',
-                      'vencida',
-                    ] as AppointmentStatus[]
-                  ).map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
+                  <Share2 className="w-3.5 h-3.5" />
+                  Compartir agenda semanal
+                </button>
               </div>
 
-              <div className="bg-white border border-[#E8E2DC] rounded-xl overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-[#FAF8F6] border-b border-[#E8E2DC] text-xs text-[#6E6560]">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Fecha y hora</th>
-                      <th className="px-4 py-3 font-medium">Clienta</th>
-                      <th className="px-4 py-3 font-medium">Servicio</th>
-                      <th className="px-4 py-3 font-medium">Estado cita</th>
-                      <th className="px-4 py-3 font-medium">Estado pago</th>
-                      <th className="px-4 py-3 font-medium text-right">Saldo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8E2DC]">
+              {agendaSubTab === 'calendario' && (
+                <AdminCalendarView
+                  appointments={appointments}
+                  busySlots={busySlots}
+                  settings={settings}
+                  onSelectAppointment={(apt) => setSelectedAppointmentId(apt.id)}
+                  onNewManualAppointment={(date) => openManualModal(date)}
+                />
+              )}
+
+              {agendaSubTab === 'citas' && (
+                <div className="space-y-4">
+                  <div className="bg-white border border-[#E8E2DC] rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <Search className="w-4 h-4 text-[#6E6560] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={aptSearch}
+                          onChange={(e) => setAptSearch(e.target.value)}
+                          placeholder="Buscar por clienta, celular, servicio o código..."
+                          className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                        />
+                      </div>
+
+                      <select
+                        value={aptStatusFilter}
+                        onChange={(e) => setAptStatusFilter(e.target.value)}
+                        className="px-3 py-2 text-xs bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                      >
+                        <option value="todos">Todos los estados</option>
+                        <option value="pendientes">Pendientes de confirmación</option>
+                        {(
+                          [
+                            'solicitud_recibida',
+                            'pendiente_aprobacion',
+                            'confirmada',
+                            'reprogramada',
+                            'en_atencion',
+                            'realizada',
+                            'cancelada',
+                            'no_asistio',
+                          ] as AppointmentStatus[]
+                        ).map((st) => (
+                          <option key={st} value={st}>
+                            {APPOINTMENT_STATUS_META[st]?.label || st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAptStatusFilter('todos')}
+                        className={`px-3 py-1 text-xs rounded-md border ${
+                          aptStatusFilter === 'todos'
+                            ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
+                            : 'bg-[#FAF8F6] text-[#6E6560] border-[#E8E2DC]'
+                        }`}
+                      >
+                        Todas ({appointments.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAptStatusFilter('pendientes')}
+                        className={`px-3 py-1 text-xs rounded-md border ${
+                          aptStatusFilter === 'pendientes'
+                            ? 'bg-[#9D5C63] text-white border-[#9D5C63]'
+                            : 'bg-[#FAF8F6] text-[#6E6560] border-[#E8E2DC]'
+                        }`}
+                      >
+                        Pendientes de confirmación ({homeSummary.pendingRequests.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAptStatusFilter('confirmada')}
+                        className={`px-3 py-1 text-xs rounded-md border ${
+                          aptStatusFilter === 'confirmada'
+                            ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
+                            : 'bg-[#FAF8F6] text-[#6E6560] border-[#E8E2DC]'
+                        }`}
+                      >
+                        Confirmadas
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <div className="md:hidden space-y-2.5">
                     {filteredAppointments.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-4 py-10 text-center text-xs text-[#6E6560]">
-                          No hay citas que coincidan con los filtros seleccionados.
-                        </td>
-                      </tr>
+                      <div className="bg-white border border-[#E8E2DC] rounded-xl p-8 text-center text-xs text-[#6E6560]">
+                        No hay citas que coincidan con los filtros seleccionados.
+                      </div>
                     ) : (
                       filteredAppointments.map((apt) => (
-                        <tr
+                        <button
                           key={apt.id}
+                          type="button"
                           onClick={() => setSelectedAppointmentId(apt.id)}
-                          className="hover:bg-[#FAF8F6] cursor-pointer"
+                          className="w-full text-left bg-white border border-[#E8E2DC] rounded-xl p-4 space-y-2 hover:border-[#9D5C63]"
                         >
-                          <td className="px-4 py-3 tabular-nums whitespace-nowrap">
-                            <span className="font-mono text-xs text-[#1F1B1A] block">
-                              {apt.date}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-[#1F1B1A] tabular-nums">
+                              {apt.date} · {formatTime12h(apt.startMinutes)}
                             </span>
-                            <span className="text-xs text-[#6E6560]">
-                              {formatTime12h(apt.startMinutes)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="font-medium text-[#1F1B1A] block">
+                            <AppointmentStatusTag status={apt.appointmentStatus} />
+                          </div>
+                          <div>
+                            <span className="font-semibold text-sm text-[#1F1B1A] block">
                               {resolveClientName(apt)}
                             </span>
-                            <span className="text-xs text-[#6E6560] font-mono">
-                              {apt.clientPhone}
+                            <span className="text-xs text-[#6E6560] block">
+                              {apt.serviceName} · <span className="font-mono">{apt.clientPhone}</span>
                             </span>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-[#1F1B1A]">{apt.serviceName}</td>
-                          <td className="px-4 py-3">
-                            <AppointmentStatusTag status={apt.appointmentStatus} />
-                          </td>
-                          <td className="px-4 py-3">
-                            <PaymentStatusTag status={apt.paymentStatus} />
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                            {formatCOP(apt.balanceDue)}
-                          </td>
-                        </tr>
+                          </div>
+                        </button>
                       ))
                     )}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+
+                  {/* Desktop Table (No payment status, no saldo) */}
+                  <div className="hidden md:block bg-white border border-[#E8E2DC] rounded-xl overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-[#FAF8F6] border-b border-[#E8E2DC] text-xs text-[#6E6560]">
+                        <tr>
+                          <th className="px-4 py-3 font-medium">Fecha y hora</th>
+                          <th className="px-4 py-3 font-medium">Clienta</th>
+                          <th className="px-4 py-3 font-medium">Servicio</th>
+                          <th className="px-4 py-3 font-medium">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E8E2DC]">
+                        {filteredAppointments.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="px-4 py-10 text-center text-xs text-[#6E6560]">
+                              No hay citas que coincidan con los filtros seleccionados.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredAppointments.map((apt) => (
+                            <tr
+                              key={apt.id}
+                              onClick={() => setSelectedAppointmentId(apt.id)}
+                              className="hover:bg-[#FAF8F6] cursor-pointer"
+                            >
+                              <td className="px-4 py-3 tabular-nums whitespace-nowrap">
+                                <span className="font-mono text-xs text-[#1F1B1A] block">
+                                  {apt.date}
+                                </span>
+                                <span className="text-xs text-[#6E6560]">
+                                  {formatTime12h(apt.startMinutes)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="font-medium text-[#1F1B1A] block">
+                                  {resolveClientName(apt)}
+                                </span>
+                                <span className="text-xs text-[#6E6560] font-mono">
+                                  {apt.clientPhone}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#1F1B1A]">
+                                {apt.serviceName}
+                              </td>
+                              <td className="px-4 py-3">
+                                <AppointmentStatusTag status={apt.appointmentStatus} />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {agendaSubTab === 'horarios' && (
+                <AdminAvailabilityView settings={settings} busySlots={busySlots} />
+              )}
             </div>
           )}
 
-          {activeTab === 'calendario' && (
-            <AdminCalendarView
-              appointments={appointments}
-              busySlots={busySlots}
-              settings={settings}
-              onSelectAppointment={(apt) => setSelectedAppointmentId(apt.id)}
-              onNewManualAppointment={(date) => openManualModal(date)}
-            />
-          )}
-
+          {/* 3. CLIENTAS */}
           {activeTab === 'clientas' && (
             <AdminClientsView
               clients={clients}
               appointments={appointments}
-              payments={payments}
               whatsappVerifications={whatsappVerifications}
               onSelectAppointment={(apt) => setSelectedAppointmentId(apt.id)}
               onBookForClient={(clientId) => openManualModal(undefined, clientId)}
             />
           )}
 
+          {/* 4. SERVICIOS */}
           {activeTab === 'servicios' && <AdminServicesView services={services} />}
 
-          {activeTab === 'disponibilidad' && (
-            <AdminAvailabilityView settings={settings} busySlots={busySlots} />
-          )}
-
-          {activeTab === 'pagos' && (
-            <AdminPaymentsView
-              payments={payments}
-              appointments={appointments}
-              paymentSettings={paymentSettings}
-              onSelectAppointment={(apt) => setSelectedAppointmentId(apt.id)}
-            />
-          )}
-
-          {activeTab === 'espera' && (
-            <AdminWaitlistView
-              waitlist={waitlist}
-              busySlots={busySlots}
-              settings={settings}
-            />
-          )}
-
-          {activeTab === 'reportes' && (
-            <AdminReportsView appointments={appointments} services={services} clients={clients} />
-          )}
-
-          {activeTab === 'seguridad' && (
-            <AdminSecurityView onRefreshAuth={onRefreshAuth} />
-          )}
-
+          {/* 5. CONFIGURACIÓN */}
           {activeTab === 'configuracion' && (
             <AdminSettingsView
               settings={settings}
-              services={services}
-              onOpenServicesTab={() => setActiveTab('servicios')}
-              onOpenSecurityTab={() => setActiveTab('seguridad')}
+              busySlots={busySlots}
+              onRefreshAuth={onRefreshAuth}
             />
           )}
         </main>
@@ -1070,7 +1056,6 @@ export function AdminShell({
           services={services}
           settings={settings}
           busySlots={busySlots}
-          payments={payments}
           onClose={() => setSelectedAppointmentId(null)}
         />
       )}

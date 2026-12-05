@@ -2,49 +2,41 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
   CheckCircle2,
-  Clock,
   Copy,
   ExternalLink,
   MapPin,
   MessageCircle,
   Search,
   ShieldCheck,
-  Upload,
   XCircle,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../../firebase';
 import {
   cancelClientBooking,
   createWhatsAppVerificationRequest,
-  submitClientReceipt,
   submitWhatsAppProfileNameUpdate,
 } from '../../services/bookingEngine';
-import {
-  PAYMENT_METHOD_LABELS,
-  type BusinessPaymentSettings,
-  type BusinessPublicSettings,
-  type PaymentMethod,
-  type PublicBooking,
-  type WhatsAppVerification,
+import type {
+  BusinessPublicSettings,
+  PublicBooking,
+  WhatsAppVerification,
 } from '../../types/beautyAgenda';
 import {
   buildGoogleMapsUrl,
   buildPublicAppUrl,
   buildWhatsAppUrl,
-  compressReceiptImage,
   formatCOP,
   formatDateEs,
   formatDurationEs,
   formatTime12h,
   todayDateStr,
 } from '../../utils/formatters';
-import { AppointmentStatusTag, PaymentStatusTag } from '../StatusLabel';
+import { AppointmentStatusTag } from '../StatusLabel';
 
 interface PublicTrackingPanelProps {
   initialCode?: string;
   initialVerificationToken?: string;
   settings: BusinessPublicSettings;
-  paymentSettings: BusinessPaymentSettings;
   onClose?: () => void;
 }
 
@@ -52,7 +44,6 @@ export function PublicTrackingPanel({
   initialCode = '',
   initialVerificationToken = '',
   settings,
-  paymentSettings,
   onClose,
 }: PublicTrackingPanelProps) {
   const [codeInput, setCodeInput] = useState(initialCode);
@@ -62,12 +53,6 @@ export function PublicTrackingPanel({
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Receipt upload state
-  const [method, setMethod] = useState<PaymentMethod>('nequi');
-  const [reference, setReference] = useState('');
-  const [amountInput, setAmountInput] = useState('');
-  const [receiptPreview, setReceiptPreview] = useState('');
-  const [submittingReceipt, setSubmittingReceipt] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -95,7 +80,7 @@ export function PublicTrackingPanel({
   const [wvNameFeedback, setWvNameFeedback] = useState('');
 
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = setInterval(() => setNowMs(Date.now()), 10000);
     return () => clearInterval(timer);
   }, []);
 
@@ -117,14 +102,8 @@ export function PublicTrackingPanel({
           setBooking(null);
           setNotFound(true);
         } else {
-          const data = snap.data() as PublicBooking;
-          setBooking(data);
+          setBooking(snap.data() as PublicBooking);
           setNotFound(false);
-          if (!amountInput) {
-            const suggested =
-              data.depositRequiredAmount > 0 ? data.depositRequiredAmount : data.balanceDue;
-            setAmountInput(String(suggested || data.servicePrice));
-          }
         }
       },
       (err) => {
@@ -173,52 +152,6 @@ export function PublicTrackingPanel({
     setActiveCode(trimmed);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setErrorMsg('');
-    try {
-      const compressed = await compressReceiptImage(file);
-      setReceiptPreview(compressed);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error procesando la imagen.');
-    }
-  };
-
-  const handleSendReceipt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!booking) return;
-    if (!receiptPreview && !reference.trim()) {
-      setErrorMsg('Adjunta la imagen del comprobante o escribe el número de referencia.');
-      return;
-    }
-    setSubmittingReceipt(true);
-    setErrorMsg('');
-    setFeedbackMsg('');
-    try {
-      const parsedAmount =
-        Number.parseInt(amountInput.replace(/\D/g, ''), 10) ||
-        booking.depositRequiredAmount ||
-        booking.servicePrice;
-      await submitClientReceipt({
-        booking,
-        method,
-        reference,
-        receiptImageUrl: receiptPreview,
-        amount: parsedAmount,
-      });
-      setFeedbackMsg(
-        'Comprobante enviado correctamente. La profesional lo verificará manualmente antes de confirmar tu pago.'
-      );
-      setReceiptPreview('');
-      setReference('');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo enviar el comprobante.');
-    } finally {
-      setSubmittingReceipt(false);
-    }
-  };
-
   const handleCancelBooking = async () => {
     if (!booking) return;
     setCancelling(true);
@@ -226,7 +159,7 @@ export function PublicTrackingPanel({
     try {
       await cancelClientBooking(booking, 'Cancelada por la clienta desde enlace privado.');
       setConfirmCancelOpen(false);
-      setFeedbackMsg('Tu reserva fue cancelada y el horario quedó liberado.');
+      setFeedbackMsg('Tu reserva fue cancelada y el horario quedó liberado en la agenda.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'No fue posible cancelar la cita.');
     } finally {
@@ -288,20 +221,6 @@ export function PublicTrackingPanel({
       booking.appointmentStatus
     );
 
-  const showPaymentSection =
-    booking &&
-    booking.depositType !== 'sin_anticipo' &&
-    booking.balanceDue > 0 &&
-    booking.appointmentStatus !== 'cancelada' &&
-    booking.appointmentStatus !== 'vencida';
-
-  const holdRemainingMs =
-    booking?.holdExpiresAtMs && booking.appointmentStatus === 'pendiente_anticipo'
-      ? Math.max(0, booking.holdExpiresAtMs - nowMs)
-      : 0;
-  const holdMins = Math.floor(holdRemainingMs / 60000);
-  const holdSecs = Math.floor((holdRemainingMs % 60000) / 1000);
-
   const today = todayDateStr();
   const wvActive = Boolean(wvData && wvData.expiresAtMs > nowMs);
   const wvRemainingMins = wvData ? Math.max(0, Math.ceil((wvData.expiresAtMs - nowMs) / 60000)) : 0;
@@ -333,7 +252,7 @@ export function PublicTrackingPanel({
               Consulta y gestión de tu reserva
             </h3>
             <p className="text-sm text-[#6E6560] mt-1">
-              Ingresa tu código privado para ver el estado en tiempo real, adjuntar tu comprobante o cancelar.
+              Ingresa tu código privado para ver el estado de tu cita en tiempo real o cancelarla si lo necesitas.
             </p>
           </div>
           {onClose && (
@@ -342,7 +261,7 @@ export function PublicTrackingPanel({
               onClick={onClose}
               className="px-3 py-1.5 text-xs font-medium text-[#6E6560] border border-[#E8E2DC] rounded-lg hover:text-[#1F1B1A] transition-colors whitespace-nowrap shrink-0"
             >
-              Volver al catálogo
+              Volver a la agenda
             </button>
           )}
         </div>
@@ -430,7 +349,6 @@ export function PublicTrackingPanel({
 
         {booking && !loading && (
           <div className="space-y-6">
-            {/* Header summary */}
             <div className="bg-[#FAF8F6] border border-[#E8E2DC] rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -469,8 +387,10 @@ export function PublicTrackingPanel({
                 </div>
 
                 <div>
-                  <span className="block text-xs text-[#6E6560] mb-1">Estado del pago</span>
-                  <PaymentStatusTag status={booking.paymentStatus} />
+                  <span className="block text-xs text-[#6E6560]">Valor del servicio</span>
+                  <span className="font-semibold text-[#1F1B1A] tabular-nums">
+                    {formatCOP(booking.servicePrice)}
+                  </span>
                 </div>
               </div>
 
@@ -500,184 +420,7 @@ export function PublicTrackingPanel({
                   {booking.statusNote}
                 </p>
               )}
-
-              {booking.appointmentStatus === 'pendiente_anticipo' &&
-                booking.holdExpiresAtMs && (
-                  <div className="flex items-center gap-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 tabular-nums">
-                    <Clock className="w-4 h-4 shrink-0" />
-                    {holdRemainingMs > 0 ? (
-                      <span>
-                        Tu horario está reservado temporalmente. Tiempo restante para enviar el comprobante:{' '}
-                        <strong>
-                          {String(holdMins).padStart(2, '0')}:{String(holdSecs).padStart(2, '0')}
-                        </strong>
-                      </span>
-                    ) : (
-                      <span>
-                        El plazo temporal para realizar el anticipo finalizó. Verifica si el horario sigue disponible.
-                      </span>
-                    )}
-                  </div>
-                )}
-
-              {/* Locked-in service value & optional payment balance */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#E8E2DC] text-sm tabular-nums">
-                <div>
-                  <span className="block text-xs text-[#6E6560]">Valor del servicio</span>
-                  <span className="font-semibold text-[#1F1B1A]">
-                    {formatCOP(booking.servicePrice)}
-                  </span>
-                </div>
-                {(showPaymentSection || booking.paidAmount > 0) && (
-                  <>
-                    <div>
-                      <span className="block text-xs text-[#6E6560]">Abonado confirmado</span>
-                      <span className="font-semibold text-emerald-700">
-                        {formatCOP(booking.paidAmount)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-xs text-[#6E6560]">Saldo pendiente</span>
-                      <span className="font-semibold text-[#1F1B1A]">
-                        {formatCOP(booking.balanceDue)}
-                      </span>
-                    </div>
-                  </>
-                )}
-              </div>
             </div>
-
-            {/* Payment instructions & Receipt upload */}
-            {showPaymentSection && (
-              <div className="border border-[#E8E2DC] rounded-xl p-5 space-y-5">
-                <div>
-                  <h5 className="font-semibold text-base text-[#1F1B1A]">
-                    {booking.depositType === 'anticipo_obligatorio'
-                      ? `Datos para realizar tu anticipo (${formatCOP(booking.depositRequiredAmount)})`
-                      : `Anticipo opcional (${formatCOP(booking.depositRequiredAmount)} sugerido)`}
-                  </h5>
-                  <p className="text-xs text-[#6E6560] mt-1">
-                    {paymentSettings.paymentInstructions}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg p-4">
-                  <div>
-                    <span className="text-xs text-[#6E6560] block">Titular de la cuenta</span>
-                    <span className="font-medium text-[#1F1B1A]">
-                      {paymentSettings.accountHolder}
-                    </span>
-                  </div>
-                  {paymentSettings.nequiNumber && (
-                    <div>
-                      <span className="text-xs text-[#6E6560] block">Nequi</span>
-                      <span className="font-mono font-medium text-[#1F1B1A]">
-                        {paymentSettings.nequiNumber}
-                      </span>
-                    </div>
-                  )}
-                  {paymentSettings.daviplataNumber && (
-                    <div>
-                      <span className="text-xs text-[#6E6560] block">Daviplata</span>
-                      <span className="font-mono font-medium text-[#1F1B1A]">
-                        {paymentSettings.daviplataNumber}
-                      </span>
-                    </div>
-                  )}
-                  {paymentSettings.bankName && (
-                    <div>
-                      <span className="text-xs text-[#6E6560] block">
-                        {paymentSettings.bankName} · {paymentSettings.accountType}
-                      </span>
-                      <span className="font-mono font-medium text-[#1F1B1A]">
-                        {paymentSettings.accountNumber}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {booking.paymentStatus !== 'anticipo_confirmado' &&
-                  booking.paymentStatus !== 'pagado_completamente' && (
-                    <form onSubmit={handleSendReceipt} className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-[#6E6560] mb-1">
-                            Medio utilizado
-                          </label>
-                          <select
-                            value={method}
-                            onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                            className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg focus:outline-none focus:border-[#9D5C63]"
-                          >
-                            {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-                              <option key={m} value={m}>
-                                {PAYMENT_METHOD_LABELS[m]}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-[#6E6560] mb-1">
-                            Valor transferido (COP)
-                          </label>
-                          <input
-                            type="number"
-                            min={1000}
-                            value={amountInput}
-                            onChange={(e) => setAmountInput(e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg focus:outline-none focus:border-[#9D5C63] tabular-nums"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-[#6E6560] mb-1">
-                            Número de referencia
-                          </label>
-                          <input
-                            type="text"
-                            value={reference}
-                            onChange={(e) => setReference(e.target.value)}
-                            placeholder="Opcional si subes foto"
-                            className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg focus:outline-none focus:border-[#9D5C63]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-4">
-                        <label className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg cursor-pointer hover:border-[#9D5C63] transition-colors">
-                          <Upload className="w-4 h-4 text-[#9D5C63]" />
-                          <span>
-                            {receiptPreview ? 'Cambiar imagen del comprobante' : 'Adjuntar comprobante (foto)'}
-                          </span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleFileChange}
-                            className="sr-only"
-                          />
-                        </label>
-
-                        <button
-                          type="submit"
-                          disabled={submittingReceipt}
-                          className="px-5 py-2 text-sm font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          {submittingReceipt ? 'Enviando...' : 'Enviar comprobante para verificación'}
-                        </button>
-                      </div>
-
-                      {receiptPreview && (
-                        <div className="mt-2">
-                          <img
-                            src={receiptPreview}
-                            alt="Vista previa del comprobante"
-                            className="max-h-48 rounded-lg border border-[#E8E2DC]"
-                          />
-                        </div>
-                      )}
-                    </form>
-                  )}
-              </div>
-            )}
 
             {/* Client actions: WhatsApp + Cancel */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -794,11 +537,11 @@ export function PublicTrackingPanel({
         ) : wvData.status === 'pendiente' ? (
           <div className="p-5 bg-[#FAF8F6] border border-[#E8E2DC] rounded-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <span className="text-xs font-semibold text-[#1F1B1A] block">
                   Solicitud temporal creada · Expira en {wvRemainingMins} min
                 </span>
-                <span className="text-xs text-[#6E6560] font-mono block mt-0.5">
+                <span className="text-xs text-[#6E6560] font-mono block mt-0.5 break-all">
                   Enlace: {wvVerifyUrl}
                 </span>
               </div>
@@ -900,10 +643,7 @@ export function PublicTrackingPanel({
                             {apt.date} · {apt.startTime}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <AppointmentStatusTag status={apt.appointmentStatus} />
-                          <PaymentStatusTag status={apt.paymentStatus} />
-                        </div>
+                        <AppointmentStatusTag status={apt.appointmentStatus} />
                       </button>
                     ))}
                   </div>
@@ -937,10 +677,7 @@ export function PublicTrackingPanel({
                             {apt.date} · {apt.startTime}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <AppointmentStatusTag status={apt.appointmentStatus} />
-                          <PaymentStatusTag status={apt.paymentStatus} />
-                        </div>
+                        <AppointmentStatusTag status={apt.appointmentStatus} />
                       </button>
                     ))}
                   </div>

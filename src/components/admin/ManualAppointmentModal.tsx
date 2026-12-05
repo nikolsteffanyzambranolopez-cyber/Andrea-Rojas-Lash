@@ -8,13 +8,9 @@ import type {
   BusinessPublicSettings,
   BusySlot,
   ClientProfile,
-  DepositCalculation,
-  DepositType,
-  PaymentMethod,
   ServiceItem,
 } from '../../types/beautyAgenda';
 import {
-  calculateDepositAmount,
   formatCOP,
   formatDurationEs,
   formatTime12h,
@@ -62,16 +58,6 @@ export function ManualAppointmentModal({
   const [source, setSource] = useState<AppointmentSource>('manual_whatsapp');
   const [status, setStatus] = useState<AppointmentStatus>('confirmada');
   const [notes, setNotes] = useState('');
-
-  const [depositType, setDepositType] = useState<DepositType>(settings.defaultDepositType);
-  const [depositCalc, setDepositCalc] = useState<DepositCalculation>(
-    settings.defaultDepositCalculation
-  );
-  const [depositValue, setDepositValue] = useState<number>(settings.defaultDepositValue);
-
-  const [initialPaid, setInitialPaid] = useState<string>('0');
-  const [initialMethod, setInitialMethod] = useState<PaymentMethod>('nequi');
-  const [initialRef, setInitialRef] = useState('');
 
   const selectedService = useMemo(
     () => activeServices.find((s) => s.id === serviceId) || activeServices[0],
@@ -139,12 +125,10 @@ export function ManualAppointmentModal({
         notes,
         source,
         appointmentStatus: status,
-        depositType,
-        depositCalculation: depositCalc,
-        depositValue,
-        initialPaidAmount: Number.parseInt(initialPaid.replace(/\D/g, ''), 10) || 0,
-        initialPaymentMethod: initialMethod,
-        initialPaymentRef: initialRef,
+        depositType: 'sin_anticipo',
+        depositCalculation: 'fijo',
+        depositValue: 0,
+        initialPaidAmount: 0,
       });
       onClose();
     } catch (err) {
@@ -160,21 +144,18 @@ export function ManualAppointmentModal({
     }
   };
 
-  const calculatedDeposit = selectedService
-    ? calculateDepositAmount(selectedService.price, depositType, depositCalc, depositValue)
-    : 0;
-
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white border border-[#E8E2DC] rounded-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-[#E8E2DC] flex items-center justify-between">
           <h3 className="font-editorial text-2xl font-semibold text-[#1F1B1A]">
-            Registrar cita manual
+            Nueva cita
           </h3>
           <button
             type="button"
             onClick={onClose}
             className="p-2 text-[#6E6560] hover:text-[#1F1B1A]"
+            aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
@@ -249,7 +230,7 @@ export function ManualAppointmentModal({
             )}
           </div>
 
-          {/* Service, Date & Time */}
+          {/* Service, Date, Time & Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-[#6E6560] mb-1">Servicio</label>
@@ -266,16 +247,14 @@ export function ManualAppointmentModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Canal de origen</label>
+              <label className="block text-xs text-[#6E6560] mb-1">Estado inicial</label>
               <select
-                value={source}
-                onChange={(e) => setSource(e.target.value as AppointmentSource)}
+                value={status}
+                onChange={(e) => setStatus(e.target.value as AppointmentStatus)}
                 className="w-full px-3 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
               >
-                <option value="manual_whatsapp">WhatsApp</option>
-                <option value="manual_instagram">Instagram</option>
-                <option value="manual_llamada">Llamada telefónica</option>
-                <option value="manual_presencial">Presencial</option>
+                <option value="confirmada">Confirmada</option>
+                <option value="pendiente_aprobacion">Pendiente de confirmación</option>
               </select>
             </div>
             <div>
@@ -307,108 +286,23 @@ export function ManualAppointmentModal({
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Status & Deposit conditions */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-[#E8E2DC] pt-4">
-            <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Estado inicial</label>
+            <div className="sm:col-span-2">
+              <label className="block text-xs text-[#6E6560] mb-1">Canal de origen</label>
               <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as AppointmentStatus)}
+                value={source}
+                onChange={(e) => setSource(e.target.value as AppointmentSource)}
                 className="w-full px-3 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
               >
-                <option value="confirmada">Confirmada</option>
-                <option value="pendiente_anticipo">Pendiente de anticipo</option>
-                <option value="pendiente_aprobacion">Pendiente de aprobación</option>
+                <option value="manual_whatsapp">WhatsApp</option>
+                <option value="manual_instagram">Instagram</option>
+                <option value="manual_llamada">Llamada telefónica</option>
+                <option value="manual_presencial">Presencial</option>
               </select>
-            </div>
-            <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Condición de anticipo</label>
-              <select
-                value={depositType}
-                onChange={(e) => setDepositType(e.target.value as DepositType)}
-                className="w-full px-3 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
-              >
-                <option value="sin_anticipo">Sin anticipo</option>
-                <option value="anticipo_obligatorio">Anticipo obligatorio</option>
-                <option value="anticipo_opcional">Anticipo opcional</option>
-              </select>
-            </div>
-            {depositType !== 'sin_anticipo' && (
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <label className="block text-xs text-[#6E6560] mb-1">Cálculo</label>
-                  <select
-                    value={depositCalc}
-                    onChange={(e) => setDepositCalc(e.target.value as DepositCalculation)}
-                    className="w-full px-2 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
-                  >
-                    <option value="porcentaje">%</option>
-                    <option value="fijo">Fijo</option>
-                    <option value="personalizado">Pers.</option>
-                  </select>
-                </div>
-                <div className="w-24">
-                  <label className="block text-xs text-[#6E6560] mb-1">Valor</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={depositValue}
-                    onChange={(e) => setDepositValue(Number(e.target.value))}
-                    className="w-full px-2 py-2 text-sm bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg tabular-nums"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {depositType !== 'sin_anticipo' && (
-            <p className="text-xs text-[#6E6560] tabular-nums">
-              Anticipo calculado: <strong className="text-[#1F1B1A]">{formatCOP(calculatedDeposit)}</strong>
-            </p>
-          )}
-
-          {/* Optional Initial Payment */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#FAF8F6] border border-[#E8E2DC] rounded-xl p-4">
-            <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Abono recibido hoy (COP)</label>
-              <input
-                type="number"
-                min={0}
-                value={initialPaid}
-                onChange={(e) => setInitialPaid(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Medio de pago</label>
-              <select
-                value={initialMethod}
-                onChange={(e) => setInitialMethod(e.target.value as PaymentMethod)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg"
-              >
-                <option value="nequi">Nequi</option>
-                <option value="daviplata">Daviplata</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="efectivo">Efectivo</option>
-                <option value="otro">Otro</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-[#6E6560] mb-1">Referencia</label>
-              <input
-                type="text"
-                value={initialRef}
-                onChange={(e) => setInitialRef(e.target.value)}
-                placeholder="Opcional"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DC] rounded-lg"
-              />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs text-[#6E6560] mb-1">Observaciones</label>
+            <label className="block text-xs text-[#6E6560] mb-1">Observaciones internas</label>
             <textarea
               rows={2}
               value={notes}

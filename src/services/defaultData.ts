@@ -33,9 +33,9 @@ export const DEFAULT_PUBLIC_SETTINGS: BusinessPublicSettings = {
   cancellationPolicy:
     'Puedes reprogramar o cancelar tu cita sin costo hasta con 12 horas de anticipación a través de tu enlace privado o por WhatsApp.',
   noShowPolicy:
-    'Las inasistencias sin aviso previo generan pérdida del anticipo cuando aplique y requieren anticipo obligatorio en futuras reservas.',
+    'Si no puedes asistir a tu cita, por favor avísanos con anticipación para liberar el horario y reprogramar tu espacio.',
   depositPolicy:
-    'Algunas citas pueden solicitar anticipo para asegurar tu espacio. El saldo restante se cancela al finalizar tu servicio.',
+    'Tu cita queda confirmada una vez Andrea Rojas revise tu solicitud en la agenda.',
   defaultDepositType: 'anticipo_opcional',
   defaultDepositCalculation: 'porcentaje',
   defaultDepositValue: 30,

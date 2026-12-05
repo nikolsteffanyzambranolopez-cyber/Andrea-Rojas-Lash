@@ -362,10 +362,7 @@ export async function createOnlineBooking(
     depositVal
   );
 
-  const appointmentStatus: AppointmentStatus =
-    depositType === 'anticipo_obligatorio'
-      ? 'pendiente_anticipo'
-      : 'solicitud_recibida';
+  const appointmentStatus: AppointmentStatus = 'solicitud_recibida';
 
   const paymentStatus: PaymentStatus =
     depositType === 'sin_anticipo'
@@ -375,13 +372,9 @@ export async function createOnlineBooking(
       : 'anticipo_pendiente';
 
   const nowMs = Date.now();
-  const holdExpiresAtMs =
-    depositType === 'anticipo_obligatorio'
-      ? nowMs + (settings.paymentHoldMinutes || 20) * 60 * 1000
-      : undefined;
+  const holdExpiresAtMs: number | undefined = undefined;
 
-  const slotStatus: 'hold' | 'confirmed' =
-    depositType === 'anticipo_obligatorio' ? 'hold' : 'confirmed';
+  const slotStatus: 'hold' | 'confirmed' = 'confirmed';
 
   const appointmentId = generateDocId('apt');
   const trackingCode = generateSecureCode('BA', 14);
@@ -579,10 +572,7 @@ export async function createOnlineBooking(
         paidAmount: 0,
         balanceDue: service.price,
         paymentStatus,
-        statusNote:
-          depositType === 'anticipo_obligatorio'
-            ? 'Horario reservado temporalmente. Envía tu comprobante antes del vencimiento.'
-            : 'Tu solicitud fue recibida. Te confirmaremos pronto.',
+        statusNote: 'Tu solicitud fue recibida. Andrea Rojas confirmará tu cita pronto.',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };

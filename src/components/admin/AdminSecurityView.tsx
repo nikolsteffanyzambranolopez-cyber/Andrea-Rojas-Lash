@@ -194,7 +194,7 @@ export function AdminSecurityView({ onRefreshAuth }: AdminSecurityViewProps) {
               Seguridad y acceso
             </h3>
             <p className="text-xs text-[#6E6560]">
-              Administra tu correo electrónico y contraseña de ingreso. Los cambios conservan tu mismo perfil, citas, clientas y pagos sin crear duplicados.
+              Administra tu correo electrónico y contraseña de ingreso. Los cambios conservan tu mismo perfil, citas, clientas y servicios sin crear duplicados.
             </p>
           </div>
 

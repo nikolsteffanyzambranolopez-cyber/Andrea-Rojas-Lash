@@ -7,7 +7,6 @@ import {
 import type {
   Appointment,
   ClientProfile,
-  PaymentRecord,
   WhatsAppVerification,
 } from '../../types/beautyAgenda';
 import {
@@ -16,12 +15,11 @@ import {
   normalizePhoneKey,
   todayDateStr,
 } from '../../utils/formatters';
-import { AppointmentStatusTag, PaymentStatusTag } from '../StatusLabel';
+import { AppointmentStatusTag } from '../StatusLabel';
 
 interface AdminClientsViewProps {
   clients: ClientProfile[];
   appointments: Appointment[];
-  payments: PaymentRecord[];
   whatsappVerifications: WhatsAppVerification[];
   onSelectAppointment: (apt: Appointment) => void;
   onBookForClient: (clientId: string) => void;
@@ -30,7 +28,6 @@ interface AdminClientsViewProps {
 export function AdminClientsView({
   clients,
   appointments,
-  payments,
   whatsappVerifications,
   onSelectAppointment,
   onBookForClient,
@@ -104,7 +101,6 @@ export function AdminClientsView({
     [selectedClientId, filteredClients]
   );
 
-  // Keep editable form fields synced whenever selectedClient changes
   useEffect(() => {
     if (showNewForm || !selectedClient) return;
     setFullName(selectedClient.fullName);
@@ -148,22 +144,15 @@ export function AdminClientsView({
     return clientAppointments.filter((a) => !upcomingIds.has(a.id));
   }, [clientAppointments, upcomingAppointments]);
 
-  const clientPayments = useMemo(() => {
-    const aptIds = new Set(clientAppointments.map((a) => a.id));
-    return payments.filter((p) => aptIds.has(p.appointmentId));
-  }, [clientAppointments, payments]);
-
   const stats = useMemo(() => {
     const completed = clientAppointments.filter((a) => a.appointmentStatus === 'realizada').length;
     const cancelled = clientAppointments.filter((a) => a.appointmentStatus === 'cancelada').length;
     const noShows = clientAppointments.filter((a) => a.appointmentStatus === 'no_asistio').length;
-    const paid = clientAppointments.reduce((acc, a) => acc + (a.paidAmount || 0), 0);
     return {
       total: clientAppointments.length,
       completed,
       cancelled,
       noShows,
-      paid,
     };
   }, [clientAppointments]);
 
@@ -222,7 +211,7 @@ export function AdminClientsView({
       setWvFeedback(
         res.foundClient
           ? `Acceso temporal habilitado para ${res.clientName}. Ya puede ver su historial en su enlace.`
-          : `Verificación aprobada para el número terminado en •••${wv.phoneKey.slice(-4)} (sin historial previo).`
+          : `Verificación aprobada para el número terminado en •••${wv.phoneKey.slice(-4)}.`
       );
     } finally {
       setApprovingToken(null);
@@ -231,7 +220,6 @@ export function AdminClientsView({
 
   return (
     <div className="space-y-6">
-      {/* Pending WhatsApp Verifications Banner */}
       {(pendingVerifications.length > 0 || wvFeedback) && (
         <div className="bg-white border border-[#9D5C63]/35 rounded-xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,9 +229,6 @@ export function AdminClientsView({
                 Solicitudes de verificación por WhatsApp ({pendingVerifications.length})
               </h3>
             </div>
-            <span className="text-xs text-[#6E6560]">
-              Aprueba para liberar temporalmente el historial y actualización de perfil de la clienta.
-            </span>
           </div>
 
           {wvFeedback && (
@@ -270,9 +255,6 @@ export function AdminClientsView({
                         {match ? match.phone : `•••${wv.phoneKey.slice(-4)}`}
                       </span>
                     </span>
-                    <span className="text-[11px] text-[#6E6560] font-mono">
-                      Token: {wv.token}
-                    </span>
                   </div>
                   <button
                     type="button"
@@ -280,9 +262,7 @@ export function AdminClientsView({
                     onClick={() => void handleApproveWhatsApp(wv)}
                     className="px-4 py-2 text-xs font-medium bg-[#1F1B1A] text-white rounded-lg hover:bg-[#9D5C63] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {approvingToken === wv.token
-                      ? 'Aprobando...'
-                      : 'Aprobar acceso temporal'}
+                    {approvingToken === wv.token ? 'Aprobando...' : 'Aprobar acceso'}
                   </button>
                 </div>
               );
@@ -297,7 +277,7 @@ export function AdminClientsView({
           <div className="p-4 border-b border-[#E8E2DC] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#1F1B1A]">
-                Mis clientas ({clients.length})
+                Clientas ({clients.length})
               </h3>
               <button
                 type="button"
@@ -349,7 +329,7 @@ export function AdminClientsView({
             </div>
           </div>
 
-          <div className="divide-y divide-[#E8E2DC] max-h-[580px] overflow-y-auto">
+          <div className="divide-y divide-[#E8E2DC] max-h-[540px] overflow-y-auto">
             {filteredClients.length === 0 ? (
               <p className="p-6 text-center text-xs text-[#6E6560]">
                 No se encontraron clientas con ese criterio.
@@ -447,7 +427,7 @@ export function AdminClientsView({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-[#6E6560] mb-1">Observaciones</label>
+                  <label className="block text-xs text-[#6E6560] mb-1">Notas internas</label>
                   <textarea
                     rows={2}
                     value={notes}
@@ -513,7 +493,7 @@ export function AdminClientsView({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm tabular-nums bg-[#FAF8F6] border border-[#E8E2DC] rounded-xl p-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm tabular-nums bg-[#FAF8F6] border border-[#E8E2DC] rounded-xl p-4">
                   <div>
                     <span className="text-[11px] text-[#6E6560] block">Citas</span>
                     <span className="font-semibold text-[#1F1B1A]">{stats.total}</span>
@@ -530,10 +510,6 @@ export function AdminClientsView({
                     <span className="text-[11px] text-[#6E6560] block">Inasistencias</span>
                     <span className="font-semibold text-amber-700">{stats.noShows}</span>
                   </div>
-                  <div>
-                    <span className="text-[11px] text-[#6E6560] block">Total abonado</span>
-                    <span className="font-semibold text-[#1F1B1A]">{formatCOP(stats.paid)}</span>
-                  </div>
                 </div>
 
                 {errorMsg && (
@@ -542,9 +518,7 @@ export function AdminClientsView({
                   </div>
                 )}
 
-                {feedback && (
-                  <p className="text-xs text-emerald-700">{feedback}</p>
-                )}
+                {feedback && <p className="text-xs text-emerald-700">{feedback}</p>}
 
                 <form onSubmit={handleSaveClient} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -582,7 +556,7 @@ export function AdminClientsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#6E6560] mb-1">Observaciones</label>
+                    <label className="block text-xs text-[#6E6560] mb-1">Notas internas</label>
                     <textarea
                       rows={2}
                       value={notes}
@@ -605,11 +579,11 @@ export function AdminClientsView({
               {/* Upcoming Appointments */}
               <div className="bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-4">
                 <h4 className="text-sm font-semibold text-[#1F1B1A]">
-                  Próximas reservas ({upcomingAppointments.length})
+                  Próximas citas ({upcomingAppointments.length})
                 </h4>
                 {upcomingAppointments.length === 0 ? (
                   <p className="text-xs text-[#6E6560]">
-                    No tiene próximas reservas activas en agenda.
+                    No tiene próximas citas activas.
                   </p>
                 ) : (
                   <div className="divide-y divide-[#E8E2DC] border border-[#E8E2DC] rounded-lg">
@@ -628,20 +602,17 @@ export function AdminClientsView({
                             {apt.date} · {formatTime12h(apt.startMinutes)} · {formatCOP(apt.servicePrice)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <AppointmentStatusTag status={apt.appointmentStatus} />
-                          <PaymentStatusTag status={apt.paymentStatus} />
-                        </div>
+                        <AppointmentStatusTag status={apt.appointmentStatus} />
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Appointment & Payment history */}
+              {/* Appointment History */}
               <div className="bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-4">
                 <h4 className="text-sm font-semibold text-[#1F1B1A]">
-                  Historial de citas y servicios ({pastAppointments.length})
+                  Historial de citas ({pastAppointments.length})
                 </h4>
                 {pastAppointments.length === 0 ? (
                   <p className="text-xs text-[#6E6560]">Sin historial de citas anteriores aún.</p>
@@ -662,39 +633,16 @@ export function AdminClientsView({
                             {apt.date} · {formatTime12h(apt.startMinutes)} · {formatCOP(apt.servicePrice)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <AppointmentStatusTag status={apt.appointmentStatus} />
-                          <PaymentStatusTag status={apt.paymentStatus} />
-                        </div>
+                        <AppointmentStatusTag status={apt.appointmentStatus} />
                       </button>
                     ))}
-                  </div>
-                )}
-
-                {clientPayments.length > 0 && (
-                  <div className="pt-2 space-y-2">
-                    <h5 className="text-xs font-semibold text-[#6E6560]">
-                      Historial de pagos y anticipos
-                    </h5>
-                    <div className="divide-y divide-[#E8E2DC] border border-[#E8E2DC] rounded-lg">
-                      {clientPayments.map((p) => (
-                        <div key={p.id} className="p-3 flex items-center justify-between text-xs tabular-nums">
-                          <span>
-                            {p.method.toUpperCase()} {p.reference ? `· Ref ${p.reference}` : ''}
-                          </span>
-                          <span className="font-semibold text-[#1F1B1A]">
-                            {formatCOP(p.amount)} · {p.verificationStatus}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
                   </div>
                 )}
               </div>
             </>
           ) : (
             <div className="bg-white border border-[#E8E2DC] rounded-xl p-10 text-center text-sm text-[#6E6560]">
-              Selecciona una clienta o registra una nueva para ver su ficha completa.
+              Selecciona una clienta o registra una nueva para ver su perfil e historial.
             </div>
           )}
         </div>
