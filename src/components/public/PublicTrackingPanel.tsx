@@ -29,6 +29,7 @@ import {
 } from '../../types/beautyAgenda';
 import {
   buildGoogleMapsUrl,
+  buildPublicAppUrl,
   buildWhatsAppUrl,
   compressReceiptImage,
   formatCOP,
@@ -271,7 +272,7 @@ export function PublicTrackingPanel({
   };
 
   const shareLink = booking
-    ? `${window.location.origin}${window.location.pathname}?reserva=${booking.trackingCode}`
+    ? buildPublicAppUrl({ reserva: booking.trackingCode })
     : '';
 
   const copyTrackingLink = async () => {
@@ -305,7 +306,7 @@ export function PublicTrackingPanel({
   const wvActive = Boolean(wvData && wvData.expiresAtMs > nowMs);
   const wvRemainingMins = wvData ? Math.max(0, Math.ceil((wvData.expiresAtMs - nowMs) / 60000)) : 0;
   const wvVerifyUrl = wvData
-    ? `${window.location.origin}${window.location.pathname}?verificacion=${wvData.token}`
+    ? buildPublicAppUrl({ verificacion: wvData.token })
     : '';
 
   const wvUpcoming = useMemo(() => {
@@ -519,29 +520,31 @@ export function PublicTrackingPanel({
                   </div>
                 )}
 
-              {/* Financial balance (shown only when deposit/payment applies) */}
-              {(showPaymentSection || booking.paidAmount > 0) && (
-                <div className="grid grid-cols-3 gap-3 pt-3 border-t border-[#E8E2DC] text-sm tabular-nums">
-                  <div>
-                    <span className="block text-xs text-[#6E6560]">Valor acordado</span>
-                    <span className="font-semibold text-[#1F1B1A]">
-                      {formatCOP(booking.servicePrice)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-xs text-[#6E6560]">Abonado confirmado</span>
-                    <span className="font-semibold text-emerald-700">
-                      {formatCOP(booking.paidAmount)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-xs text-[#6E6560]">Saldo pendiente</span>
-                    <span className="font-semibold text-[#1F1B1A]">
-                      {formatCOP(booking.balanceDue)}
-                    </span>
-                  </div>
+              {/* Locked-in service value & optional payment balance */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#E8E2DC] text-sm tabular-nums">
+                <div>
+                  <span className="block text-xs text-[#6E6560]">Valor del servicio</span>
+                  <span className="font-semibold text-[#1F1B1A]">
+                    {formatCOP(booking.servicePrice)}
+                  </span>
                 </div>
-              )}
+                {(showPaymentSection || booking.paidAmount > 0) && (
+                  <>
+                    <div>
+                      <span className="block text-xs text-[#6E6560]">Abonado confirmado</span>
+                      <span className="font-semibold text-emerald-700">
+                        {formatCOP(booking.paidAmount)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-xs text-[#6E6560]">Saldo pendiente</span>
+                      <span className="font-semibold text-[#1F1B1A]">
+                        {formatCOP(booking.balanceDue)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Payment instructions & Receipt upload */}

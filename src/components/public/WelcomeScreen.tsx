@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { BusinessPublicSettings } from '../../types/beautyAgenda';
 import { buildGoogleMapsUrl, buildWhatsAppUrl } from '../../utils/formatters';
+import { PWAInstallButton } from '../PWAInstallButton';
 import { StudioImage } from '../StudioImage';
 
 interface WelcomeScreenProps {
@@ -42,15 +43,19 @@ export function WelcomeScreen({
             </span>
           </div>
 
-          <a
-            href={whatsappDirectUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-[#FAF8F6] border border-[#E8E2DC] text-[#1F1B1A] rounded-lg hover:border-[#9D5C63] transition-colors whitespace-nowrap shrink-0"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-[#9D5C63]" />
-            <span>WhatsApp · +57 321 527 8069</span>
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
+            <a
+              href={whatsappDirectUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-[#FAF8F6] border border-[#E8E2DC] text-[#1F1B1A] rounded-lg hover:border-[#9D5C63] transition-colors whitespace-nowrap shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#9D5C63]" />
+              <span className="hidden sm:inline">WhatsApp · +57 321 527 8069</span>
+              <span className="sm:hidden">WhatsApp</span>
+            </a>
+          </div>
         </div>
       </header>
 

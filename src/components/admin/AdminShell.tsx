@@ -22,6 +22,7 @@ import {
   Plus,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
   Sparkles,
   Users,
@@ -52,9 +53,11 @@ import {
   addDaysToDateStr,
   formatCOP,
   formatTime12h,
+  getMondayOfWeek,
   todayDateStr,
 } from '../../utils/formatters';
 import { AppointmentStatusTag, PaymentStatusTag } from '../StatusLabel';
+import { PWAInstallButton } from '../PWAInstallButton';
 import { StudioImage } from '../StudioImage';
 import { AdminAvailabilityView } from './AdminAvailabilityView';
 import { AdminCalendarView } from './AdminCalendarView';
@@ -67,6 +70,7 @@ import { AdminSettingsView } from './AdminSettingsView';
 import { AdminWaitlistView } from './AdminWaitlistView';
 import { AppointmentDetailModal } from './AppointmentDetailModal';
 import { ManualAppointmentModal } from './ManualAppointmentModal';
+import { WeeklyScheduleShareModal } from './WeeklyScheduleShareModal';
 
 type AdminTab =
   | 'dashboard'
@@ -118,6 +122,7 @@ export function AdminShell({
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualInitialDate, setManualInitialDate] = useState<string | undefined>(undefined);
   const [manualInitialClientId, setManualInitialClientId] = useState<string | undefined>(undefined);
+  const [shareScheduleOpen, setShareScheduleOpen] = useState(false);
 
   // Appointments list filters
   const [aptSearch, setAptSearch] = useState('');
@@ -461,6 +466,7 @@ export function AdminShell({
             </div>
           </div>
           <div className="space-y-2">
+            <PWAInstallButton variant="sidebar" />
             <button
               type="button"
               onClick={onSwitchToPublic}
@@ -541,6 +547,7 @@ export function AdminShell({
                   {auth.currentUser?.email || 'Administradora'}
                 </span>
               </div>
+              <PWAInstallButton variant="sidebar" />
               <button
                 type="button"
                 onClick={onSwitchToPublic}
@@ -683,6 +690,14 @@ export function AdminShell({
                   className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63]"
                 >
                   Consultar calendario
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareScheduleOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#F7ECEE] text-[#7E454B] border border-[#DFC5C8] rounded-lg hover:bg-[#9D5C63] hover:text-white transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  Compartir agenda semanal
                 </button>
                 <button
                   type="button"
@@ -989,6 +1004,7 @@ export function AdminShell({
             <AdminCalendarView
               appointments={appointments}
               busySlots={busySlots}
+              settings={settings}
               onSelectAppointment={(apt) => setSelectedAppointmentId(apt.id)}
               onNewManualAppointment={(date) => openManualModal(date)}
             />
@@ -1068,6 +1084,16 @@ export function AdminShell({
           initialDate={manualInitialDate}
           initialClientId={manualInitialClientId}
           onClose={() => setManualModalOpen(false)}
+        />
+      )}
+
+      {shareScheduleOpen && (
+        <WeeklyScheduleShareModal
+          initialWeekMonday={getMondayOfWeek(today)}
+          settings={settings}
+          appointments={appointments}
+          busySlots={busySlots}
+          onClose={() => setShareScheduleOpen(false)}
         />
       )}
     </div>

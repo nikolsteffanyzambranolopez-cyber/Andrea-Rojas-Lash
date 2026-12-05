@@ -32,6 +32,7 @@ import {
   type ServiceItem,
 } from '../../types/beautyAgenda';
 import {
+  buildPublicAppUrl,
   buildWhatsAppUrl,
   calculateDepositAmount,
   formatCOP,
@@ -237,7 +238,7 @@ export function AppointmentDetailModal({
     }
   };
 
-  const trackingUrl = `${window.location.origin}${window.location.pathname}?reserva=${appointment.trackingCode}`;
+  const trackingUrl = buildPublicAppUrl({ reserva: appointment.trackingCode });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">

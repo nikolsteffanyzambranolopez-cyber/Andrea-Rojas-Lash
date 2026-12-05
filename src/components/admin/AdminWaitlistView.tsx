@@ -10,7 +10,7 @@ import type {
   BusySlot,
   WaitlistEntry,
 } from '../../types/beautyAgenda';
-import { buildWhatsAppUrl, formatTime12h } from '../../utils/formatters';
+import { buildPublicAppUrl, buildWhatsAppUrl, formatTime12h } from '../../utils/formatters';
 
 interface AdminWaitlistViewProps {
   waitlist: WaitlistEntry[];
@@ -54,7 +54,7 @@ export function AdminWaitlistView({
         entry,
         offerMinutes: settings.waitlistOfferMinutes || 30,
       });
-      const offerUrl = `${window.location.origin}${window.location.pathname}?oferta=${offerToken}`;
+      const offerUrl = buildPublicAppUrl({ oferta: offerToken });
       setFeedback(
         `Oferta enviada a ${entry.clientName}. Enlace privado de aceptación: ${offerUrl}`
       );
@@ -91,7 +91,7 @@ export function AdminWaitlistView({
           {sortedWaitlist.map((entry, idx) => {
             const free = isDesiredSlotFree(entry);
             const offerLink = entry.offerToken
-              ? `${window.location.origin}${window.location.pathname}?oferta=${entry.offerToken}`
+              ? buildPublicAppUrl({ oferta: entry.offerToken })
               : '';
 
             return (

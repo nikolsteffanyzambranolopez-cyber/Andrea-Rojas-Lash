@@ -35,7 +35,9 @@ import type {
 import {
   addDaysToDateStr,
   buildGoogleMapsUrl,
+  buildPublicAppUrl,
   buildWhatsAppUrl,
+  formatCOP,
   formatDateEs,
   formatDurationEs,
   formatShortDateEs,
@@ -44,6 +46,7 @@ import {
   getWeekMonToSatDates,
   todayDateStr,
 } from '../../utils/formatters';
+import { PWAInstallButton } from '../PWAInstallButton';
 import { StudioImage } from '../StudioImage';
 import { PublicTrackingPanel } from './PublicTrackingPanel';
 
@@ -102,10 +105,10 @@ export function PublicBookingPage({
 
   // 6-step wizard state:
   // Step 1: Client identification (Full name + Phone)
-  // Step 2: Select service (Retoques first, NO prices shown publicly)
+  // Step 2: Select service (Retoques first, synced public prices)
   // Step 3: Weekly Monday–Saturday calendar (current week default, NO Sunday)
   // Step 4: Available time slot (+ optional waitlist)
-  // Step 5: Review request & optional notes
+  // Step 5: Review request, locked-in service price & optional notes
   // Step 6: Request received confirmation & private tracking code
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [clientName, setClientName] = useState('');
@@ -385,7 +388,7 @@ export function PublicBookingPage({
   };
 
   const privateShareLink = createdResult
-    ? `${window.location.origin}${window.location.pathname}?reserva=${createdResult.trackingCode}`
+    ? buildPublicAppUrl({ reserva: createdResult.trackingCode })
     : '';
 
   const directWhatsAppHref = buildWhatsAppUrl(settings.whatsappNumber);
@@ -447,7 +450,8 @@ export function PublicBookingPage({
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={onBackToWelcome}
@@ -652,7 +656,7 @@ export function PublicBookingPage({
             </div>
           </section>
 
-          {/* Service Catalog (NO PUBLIC PRICES) */}
+          {/* Service Catalog (Synced Public Prices) */}
           <section id="servicios" className="max-w-6xl mx-auto px-5 sm:px-8 py-12 border-t border-[#E8E2DC]">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div>
@@ -660,7 +664,7 @@ export function PublicBookingPage({
                   Servicios y efectos de pestañas
                 </h2>
                 <p className="text-sm text-[#6E6560] mt-1">
-                  Conoce cada estilo y solicita tu cita con Andrea Rojas. Si tienes dudas sobre valores o recomendaciones, escríbenos directo por WhatsApp.
+                  Conoce cada diseño, su duración estimada y tarifa vigente antes de solicitar tu cita con Andrea Rojas.
                 </p>
               </div>
               <span className="text-xs text-[#6E6560] tabular-nums">
@@ -704,9 +708,12 @@ export function PublicBookingPage({
                       </div>
 
                       <div className="pt-4 border-t border-[#E8E2DC] flex items-center justify-between gap-3">
-                        <span className="text-xs text-[#6E6560]">
-                          Atención con Andrea Rojas
-                        </span>
+                        <div>
+                          <span className="text-[11px] text-[#6E6560] block">Valor del servicio</span>
+                          <span className="text-base font-semibold text-[#1F1B1A] tabular-nums">
+                            {formatCOP(srv.price)}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => handleSelectServiceFromCatalog(srv.id)}
@@ -801,7 +808,9 @@ export function PublicBookingPage({
 
                   {selectedService && (
                     <div className="p-3 bg-[#F7ECEE]/60 border border-[#DFC5C8] rounded-lg text-xs text-[#7E454B]">
-                      Servicio preseleccionado: <strong>{selectedService.name}</strong> ({formatDurationEs(selectedService.durationMinutes)})
+                      Servicio preseleccionado: <strong>{selectedService.name}</strong> ·{' '}
+                      <strong className="tabular-nums">{formatCOP(selectedService.price)}</strong> (
+                      {formatDurationEs(selectedService.durationMinutes)})
                     </div>
                   )}
 
@@ -867,7 +876,7 @@ export function PublicBookingPage({
                 </form>
               )}
 
-              {/* STEP 2: SELECT SERVICE (NO PRICES SHOWN) */}
+              {/* STEP 2: SELECT SERVICE (SYNCED PUBLIC PRICES) */}
               {step === 2 && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-4">
@@ -918,7 +927,12 @@ export function PublicBookingPage({
                               {formatDurationEs(srv.durationMinutes)} · {srv.category}
                             </span>
                           </div>
-                          <ArrowRight className="w-4 h-4 text-[#9D5C63] shrink-0" />
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-sm font-semibold text-[#1F1B1A] tabular-nums">
+                              {formatCOP(srv.price)}
+                            </span>
+                            <ArrowRight className="w-4 h-4 text-[#9D5C63]" />
+                          </div>
                         </button>
                       );
                     })}
@@ -935,7 +949,9 @@ export function PublicBookingPage({
                         Paso 3. Selecciona un día de la semana (Lunes a Sábado)
                       </h3>
                       <p className="text-xs text-[#6E6560] mt-0.5">
-                        Servicio elegido: <strong>{selectedService.name}</strong> ({formatDurationEs(selectedService.durationMinutes)})
+                        Servicio elegido: <strong>{selectedService.name}</strong> ·{' '}
+                        <strong className="tabular-nums">{formatCOP(selectedService.price)}</strong> (
+                        {formatDurationEs(selectedService.durationMinutes)})
                       </p>
                     </div>
                     <button
@@ -1038,7 +1054,11 @@ export function PublicBookingPage({
                         Paso 4. Selecciona un horario disponible
                       </h3>
                       <p className="text-xs text-[#6E6560] mt-0.5 capitalize">
-                        {formatDateEs(selectedDate)} · {selectedService.name} ({formatDurationEs(selectedService.durationMinutes)})
+                        {formatDateEs(selectedDate)} · {selectedService.name} ·{' '}
+                        <span className="font-semibold text-[#1F1B1A] tabular-nums">
+                          {formatCOP(selectedService.price)}
+                        </span>{' '}
+                        ({formatDurationEs(selectedService.durationMinutes)})
                       </p>
                     </div>
                     <button
@@ -1185,7 +1205,7 @@ export function PublicBookingPage({
                 </div>
               )}
 
-              {/* STEP 5: REVIEW REQUEST & NOTES (NO CATALOG PRICES) */}
+              {/* STEP 5: REVIEW REQUEST, SERVICE PRICE & NOTES */}
               {step === 5 && selectedService && selectedStartMinutes !== null && (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between gap-4">
@@ -1206,6 +1226,9 @@ export function PublicBookingPage({
                     <div>
                       <span className="text-xs text-[#6E6560] block">Servicio seleccionado</span>
                       <span className="font-semibold text-[#1F1B1A]">{selectedService.name}</span>
+                      <span className="text-sm font-semibold text-[#9D5C63] block mt-0.5 tabular-nums">
+                        Valor del servicio: {formatCOP(selectedService.price)}
+                      </span>
                       <span className="text-xs text-[#6E6560] block mt-0.5 tabular-nums">
                         Duración estimada: {formatDurationEs(selectedService.durationMinutes)}
                       </span>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Lock, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Plus, Share2, Trash2 } from 'lucide-react';
 import { releaseAdminTimeBlock } from '../../services/bookingEngine';
 import {
   APPOINTMENT_STATUS_META,
   type Appointment,
+  type BusinessPublicSettings,
   type BusySlot,
 } from '../../types/beautyAgenda';
 import {
@@ -14,10 +15,12 @@ import {
   getWeekMonToSatDates,
   todayDateStr,
 } from '../../utils/formatters';
+import { WeeklyScheduleShareModal } from './WeeklyScheduleShareModal';
 
 interface AdminCalendarViewProps {
   appointments: Appointment[];
   busySlots: BusySlot[];
+  settings: BusinessPublicSettings;
   onSelectAppointment: (apt: Appointment) => void;
   onNewManualAppointment: (date: string) => void;
 }
@@ -27,12 +30,14 @@ const WEEKDAYS_MON_SAT = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 
 export function AdminCalendarView({
   appointments,
   busySlots,
+  settings,
   onSelectAppointment,
   onNewManualAppointment,
 }: AdminCalendarViewProps) {
   const today = todayDateStr();
   const currentMonday = getMondayOfWeek(today);
   const [weekMonday, setWeekMonday] = useState(currentMonday);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   const activeAppointments = useMemo(
     () =>
@@ -91,14 +96,24 @@ export function AdminCalendarView({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNewManualAppointment(today)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Nueva cita
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#1F1B1A] text-white rounded-lg hover:bg-[#3A3331] whitespace-nowrap shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            Compartir agenda semanal
+          </button>
+          <button
+            type="button"
+            onClick={() => onNewManualAppointment(today)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Nueva cita
+          </button>
+        </div>
       </div>
 
       {/* 6-Column Monday to Saturday Weekly Calendar */}
@@ -205,6 +220,16 @@ export function AdminCalendarView({
           );
         })}
       </div>
+
+      {shareModalOpen && (
+        <WeeklyScheduleShareModal
+          initialWeekMonday={weekMonday}
+          settings={settings}
+          appointments={appointments}
+          busySlots={busySlots}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

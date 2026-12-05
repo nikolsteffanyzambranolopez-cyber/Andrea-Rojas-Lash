@@ -19,6 +19,7 @@ import type {
   ServiceItem,
 } from './types/beautyAgenda';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AdminLoginView } from './components/admin/AdminLoginView';
 import { AdminShell } from './components/admin/AdminShell';
 import { PublicBookingPage } from './components/public/PublicBookingPage';
@@ -340,6 +341,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <MainApp />
+      <OfflineIndicator />
     </ErrorBoundary>
   );
 }

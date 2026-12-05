@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1F1B1A"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#9D5C63" stroke-width="6" stroke-opacity="0.65"/>
+  <!-- Upper Lash Curve -->
+  <path d="M118 205 C178 148, 334 148, 394 205" fill="none" stroke="#FAF8F6" stroke-width="14" stroke-linecap="round"/>
+  <path d="M150 184 L132 146" fill="none" stroke="#D9A7AD" stroke-width="9" stroke-linecap="round"/>
+  <path d="M198 164 L188 122" fill="none" stroke="#FAF8F6" stroke-width="9" stroke-linecap="round"/>
+  <path d="M256 156 L256 112" fill="none" stroke="#D9A7AD" stroke-width="10" stroke-linecap="round"/>
+  <path d="M314 164 L324 122" fill="none" stroke="#FAF8F6" stroke-width="9" stroke-linecap="round"/>
+  <path d="M362 184 L380 146" fill="none" stroke="#D9A7AD" stroke-width="9" stroke-linecap="round"/>
+  <!-- Editorial Monogram AR -->
+  <text x="256" y="335" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="152" font-weight="600" letter-spacing="6" fill="#FAF8F6">AR</text>
+  <!-- Subtitle Accent Line -->
+  <line x1="176" y1="378" x2="336" y2="378" stroke="#9D5C63" stroke-width="8" stroke-linecap="round"/>
+</svg>

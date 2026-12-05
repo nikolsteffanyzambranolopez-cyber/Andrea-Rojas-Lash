@@ -12,7 +12,7 @@ import type {
   DepositType,
   ServiceItem,
 } from '../../types/beautyAgenda';
-import { buildGoogleMapsUrl } from '../../utils/formatters';
+import { buildGoogleMapsUrl, buildPublicAppUrl } from '../../utils/formatters';
 import { StudioImage } from '../StudioImage';
 
 interface AdminSettingsViewProps {
@@ -66,7 +66,7 @@ export function AdminSettingsView({
     setTariffFeedback('');
     try {
       await batchUpdateServiceTariffsAdmin(tariffDrafts);
-      setTariffFeedback('Tarifas privadas y servicios actualizados correctamente.');
+      setTariffFeedback('Nombres y precios actualizados en tu catálogo y página de reservas.');
     } finally {
       setSavingTariffs(false);
     }
@@ -77,13 +77,13 @@ export function AdminSettingsView({
     setTariffFeedback('');
     try {
       await syncDefaultEffectsCatalogAdmin(true);
-      setTariffFeedback('Catálogo base actualizado (Retoques primero y precios privados en COP).');
+      setTariffFeedback('Catálogo base actualizado (Retoques primero y precios en COP).');
     } finally {
       setSavingTariffs(false);
     }
   };
 
-  const publicLink = `${window.location.origin}${window.location.pathname}?estudio=${form.bookingSlug || 'andrea-rojas-lash-studio'}`;
+  const publicLink = buildPublicAppUrl();
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -518,16 +518,16 @@ export function AdminSettingsView({
         </button>
       </div>
 
-      {/* Inline Services & Private Pricing Editor inside Provider Profile */}
+      {/* Inline Services & Public Pricing Editor inside Provider Profile */}
       <div className="bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h4 className="text-base font-semibold text-[#1F1B1A] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#9D5C63]" />
-              Lista privada de servicios y tarifas internas
+              Edición rápida de servicios y precios
             </h4>
             <p className="text-xs text-[#6E6560] mt-0.5">
-              Estos precios son exclusivos de tu gestión interna y contable (no se muestran en el catálogo público).
+              Los cambios de nombre y precio se sincronizan automáticamente con el catálogo público de tus clientas. Las citas ya registradas conservan su valor original.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -538,7 +538,7 @@ export function AdminSettingsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg hover:border-[#9D5C63] whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${savingTariffs ? 'animate-spin' : ''}`} />
-              Restablecer orden y tarifas base
+              Restablecer orden y precios base
             </button>
             {onOpenServicesTab && (
               <button
@@ -562,8 +562,8 @@ export function AdminSettingsView({
           <table className="w-full text-left text-xs">
             <thead className="bg-[#FAF8F6] border-b border-[#E8E2DC] text-[#6E6560]">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Servicio / Efecto</th>
-                <th className="px-3 py-2.5 font-medium">Tarifa interna (COP)</th>
+                <th className="px-3 py-2.5 font-medium">Servicio / Diseño</th>
+                <th className="px-3 py-2.5 font-medium">Precio (COP)</th>
                 <th className="px-3 py-2.5 font-medium">Duración (min)</th>
                 <th className="px-3 py-2.5 font-medium text-center">Visible</th>
               </tr>

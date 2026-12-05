@@ -121,6 +121,21 @@ export function getWeekMonToSatDates(mondayStr: string): string[] {
   return Array.from({ length: 6 }, (_, i) => addDaysToDateStr(mondayStr, i));
 }
 
+export const PUBLIC_APP_URL = 'https://andrea-rojas-lash.vercel.app';
+
+export function buildPublicAppUrl(query?: Record<string, string>): string {
+  const base = PUBLIC_APP_URL.replace(/\/+$/, '');
+  if (!query || Object.keys(query).length === 0) {
+    return `${base}/`;
+  }
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v) params.set(k, v);
+  }
+  const qs = params.toString();
+  return qs ? `${base}/?${qs}` : `${base}/`;
+}
+
 export function buildWhatsAppUrl(rawPhone: string, message?: string): string {
   const digits = rawPhone.replace(/\D/g, '');
   const normalized =

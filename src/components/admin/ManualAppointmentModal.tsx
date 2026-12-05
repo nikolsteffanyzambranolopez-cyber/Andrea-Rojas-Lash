@@ -41,7 +41,10 @@ export function ManualAppointmentModal({
   onClose,
 }: ManualAppointmentModalProps) {
   const activeServices = useMemo(
-    () => services.filter((s) => s.active),
+    () =>
+      services
+        .filter((s) => s.active)
+        .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)),
     [services]
   );
 
