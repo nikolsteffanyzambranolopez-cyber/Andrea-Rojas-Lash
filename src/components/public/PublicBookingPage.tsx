@@ -530,11 +530,14 @@ export function PublicBookingPage({
               </a>
               <div className="bg-white border border-[#E8E2DC] rounded-xl p-4">
                 <span className="text-xs text-[#6E6560] block">Horarios habituales</span>
-                <span className="text-sm font-medium text-[#1F1B1A] mt-1 block">
-                  Lun – Vie · 9:00 a. m. a 6:30 p. m.
+                <span className="text-xs font-medium text-[#1F1B1A] mt-1 block">
+                  Lun y Vie · 10:00 a. m. a 7:45 p. m.
                 </span>
                 <span className="text-xs text-[#6E6560] mt-0.5 block">
-                  Sáb · 9:00 a. m. a 4:00 p. m.
+                  Mar – Jue · 7:30 a. m. a 3:30 p. m.
+                </span>
+                <span className="text-xs text-[#6E6560] mt-0.5 block">
+                  Sáb · 8:00 a. m. a 5:00 p. m.
                 </span>
               </div>
               <div className="bg-white border border-[#E8E2DC] rounded-xl p-4">
@@ -964,16 +967,17 @@ export function PublicBookingPage({
                 </div>
               )}
 
-              {/* STEP 3: ELEGIR SERVICIO EN EL CATÁLOGO (CON FOTO, PRECIO Y DURACIÓN) */}
+              {/* STEP 3: SELECCIÓN COMPACTA DE SERVICIO */}
               {step === 3 && selectedStartMinutes !== null && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-4 max-w-3xl">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base font-semibold text-[#1F1B1A]">
-                        Paso 3. Elige el servicio que deseas para este horario
+                        Paso 3. Elige tu servicio
                       </h3>
                       <p className="text-xs text-[#6E6560] mt-0.5 capitalize">
-                        Horario elegido: <strong className="text-[#1F1B1A]">{formatDateEs(selectedDate)}</strong> ·{' '}
+                        Horario elegido:{' '}
+                        <strong className="text-[#1F1B1A]">{formatDateEs(selectedDate)}</strong> ·{' '}
                         <strong className="text-[#9D5C63] tabular-nums">
                           {formatTime12h(selectedStartMinutes)}
                         </strong>
@@ -989,7 +993,7 @@ export function PublicBookingPage({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {activeServices.map((srv) => {
                       const fit = doesServiceFitAtSlot({
                         date: selectedDate,
@@ -1001,85 +1005,46 @@ export function PublicBookingPage({
                       const isPreselected = preselectedServiceId === srv.id;
                       const isSelected = selectedServiceId === srv.id;
 
+                      if (!fit.fits) {
+                        return (
+                          <div
+                            key={srv.id}
+                            className="px-3.5 py-2.5 rounded-lg border border-[#E8E2DC] bg-[#FAF8F6] flex items-center justify-between gap-3 opacity-70"
+                          >
+                            <span className="text-sm font-medium text-[#6E6560] truncate">
+                              {srv.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setStep(2)}
+                              className="text-[11px] font-medium text-[#9D5C63] hover:underline whitespace-nowrap shrink-0"
+                            >
+                              Sin cupo · Cambiar hora
+                            </button>
+                          </div>
+                        );
+                      }
+
                       return (
-                        <article
+                        <button
                           key={srv.id}
-                          className={`rounded-xl border flex flex-col overflow-hidden transition-all ${
-                            !fit.fits
-                              ? 'bg-[#FAF8F6] border-[#E8E2DC] opacity-80'
-                              : isSelected || isPreselected
-                              ? 'bg-white border-[#9D5C63] ring-1 ring-[#9D5C63]/30'
-                              : 'bg-white border-[#E8E2DC] hover:border-[#9D5C63]'
+                          type="button"
+                          onClick={() => {
+                            setSelectedServiceId(srv.id);
+                            setBookingError('');
+                            setStep(4);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 ${
+                            isSelected || isPreselected
+                              ? 'bg-[#F7ECEE]/60 border-[#9D5C63] text-[#1F1B1A]'
+                              : 'bg-white border-[#E8E2DC] hover:border-[#9D5C63] text-[#1F1B1A]'
                           }`}
                         >
-                          <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3EFEA]">
-                            <StudioImage
-                              src={srv.imageUrl}
-                              alt={srv.name}
-                              fallbackTitle={srv.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-xs text-[#6E6560]">
-                                <span>{srv.category || 'Servicio'}</span>
-                                <span className="tabular-nums font-medium">
-                                  {formatDurationEs(srv.durationMinutes)}
-                                </span>
-                              </div>
-                              <h4 className="text-base font-semibold text-[#1F1B1A] leading-snug">
-                                {srv.name}
-                              </h4>
-                              <p className="text-xs text-[#6E6560] line-clamp-2 leading-relaxed">
-                                {srv.description}
-                              </p>
-                            </div>
-
-                            <div className="pt-3 border-t border-[#E8E2DC] space-y-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <div>
-                                  <span className="text-[11px] text-[#6E6560] block">Precio</span>
-                                  <span className="text-base font-semibold text-[#1F1B1A] tabular-nums">
-                                    {formatCOP(srv.price)}
-                                  </span>
-                                </div>
-
-                                {fit.fits ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedServiceId(srv.id);
-                                      setBookingError('');
-                                      setStep(4);
-                                    }}
-                                    className="px-4 py-2 text-xs font-medium bg-[#9D5C63] text-white rounded-lg hover:bg-[#7E454B] transition-colors whitespace-nowrap"
-                                  >
-                                    Elegir servicio
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setStep(2)}
-                                    className="px-3 py-2 text-xs font-medium border border-[#E8E2DC] bg-white text-[#6E6560] rounded-lg hover:border-[#9D5C63] hover:text-[#1F1B1A] whitespace-nowrap"
-                                  >
-                                    Otro horario
-                                  </button>
-                                )}
-                              </div>
-
-                              {fit.fits ? (
-                                <p className="text-[11px] text-emerald-700 tabular-nums">
-                                  Disponible hasta las {formatTime12h(fit.endMinutes)}
-                                </p>
-                              ) : (
-                                <p className="text-[11px] text-amber-800">
-                                  {fit.reason || 'No alcanza el tiempo disponible en este horario.'}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </article>
+                          <span className="text-sm font-medium truncate">{srv.name}</span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-[#9D5C63] text-white whitespace-nowrap shrink-0">
+                            Seleccionar
+                          </span>
+                        </button>
                       );
                     })}
                   </div>

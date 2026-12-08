@@ -115,7 +115,19 @@ export async function ensureAdminAndInitialData(): Promise<void> {
         pubData.avatarUrl.trim() === '' ||
         pubData.avatarUrl === '/src/assets/images/pro_avatar_lashista_1796343856974.jpg';
 
-      if (needsBrandSync || isPlaceholderAddress || needsMapsSync || needsAvatarSync) {
+      const needsNewTurnSchedule = !Array.isArray(pubData.weeklySchedule?.['1']?.customSlots);
+
+      if (needsNewTurnSchedule) {
+        await clearAllBookingsAndTurnsAdmin({ clearClients: true });
+      }
+
+      if (
+        needsBrandSync ||
+        isPlaceholderAddress ||
+        needsMapsSync ||
+        needsAvatarSync ||
+        needsNewTurnSchedule
+      ) {
         await updateDoc(publicRef, {
           ...(needsBrandSync
             ? {
@@ -130,6 +142,12 @@ export async function ensureAdminAndInitialData(): Promise<void> {
           ...(isPlaceholderAddress ? { address: DEFAULT_PUBLIC_SETTINGS.address } : {}),
           ...(needsMapsSync ? { googleMapsUrl: DEFAULT_PUBLIC_SETTINGS.googleMapsUrl } : {}),
           ...(needsAvatarSync ? { avatarUrl: DEFAULT_PUBLIC_SETTINGS.avatarUrl } : {}),
+          ...(needsNewTurnSchedule
+            ? {
+                weeklySchedule: DEFAULT_PUBLIC_SETTINGS.weeklySchedule,
+                specialDates: {},
+              }
+            : {}),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2267,6 +2285,56 @@ export async function syncPublicUpdatesAndExpirations(
       }
     }
   }
+}
+
+export async function clearAllBookingsAndTurnsAdmin(options?: {
+  clearClients?: boolean;
+}): Promise<{ deletedCount: number }> {
+  const clearClients = options?.clearClients !== false;
+  const collectionsToClear = [
+    'appointments',
+    'public_bookings',
+    'busy_slots',
+    'slot_claims',
+    'notifications',
+    'payments',
+    'waitlist',
+    'waitlist_offers',
+    'whatsapp_verifications',
+    ...(clearClients ? ['clients', 'clientIndex', 'client_phone_index'] : []),
+  ];
+
+  let deletedCount = 0;
+
+  for (const colName of collectionsToClear) {
+    try {
+      const snap = await getDocs(collection(db, colName));
+      if (snap.empty) continue;
+
+      const refs = snap.docs.map((d) => d.ref);
+      for (let i = 0; i < refs.length; i += 400) {
+        const chunk = refs.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const ref of chunk) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+        deletedCount += chunk.length;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, colName);
+    }
+  }
+
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('beauty_agenda_client_bookings');
+    }
+  } catch {
+    // Ignore localStorage access errors
+  }
+
+  return { deletedCount };
 }
 
 export async function markAllNotificationsRead(notifIds: string[]): Promise<void> {

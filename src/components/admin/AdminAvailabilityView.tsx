@@ -1,12 +1,18 @@
-import React, { useState } from 'react';
-import { Lock, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Lock, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
+  clearAllBookingsAndTurnsAdmin,
   createAdminTimeBlock,
   releaseAdminTimeBlock,
   saveBusinessPublicSettings,
 } from '../../services/bookingEngine';
 import type { BusinessPublicSettings, BusySlot } from '../../types/beautyAgenda';
-import { formatTime12h, timeToMinutes, todayDateStr } from '../../utils/formatters';
+import {
+  formatTime12h,
+  minutesToTime,
+  timeToMinutes,
+  todayDateStr,
+} from '../../utils/formatters';
 
 interface AdminAvailabilityViewProps {
   settings: BusinessPublicSettings;
@@ -30,6 +36,7 @@ export function AdminAvailabilityView({
   const [draft, setDraft] = useState<BusinessPublicSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [newTurnInputs, setNewTurnInputs] = useState<Record<string, string>>({});
 
   // Special date form
   const [specialDate, setSpecialDate] = useState(todayDateStr());
@@ -43,9 +50,22 @@ export function AdminAvailabilityView({
   const [blockStart, setBlockStart] = useState('12:00');
   const [blockEnd, setBlockEnd] = useState('13:00');
 
+  // Clear all bookings state (inline confirmation, zero window.confirm)
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearClientsToo, setClearClientsToo] = useState(true);
+  const [clearingAll, setClearingAll] = useState(false);
+  const [clearFeedback, setClearFeedback] = useState('');
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
+
   const manualBlocks = busySlots.filter((b) => b.status === 'blocked');
 
-  const updateDay = (key: string, patch: Partial<BusinessPublicSettings['weeklySchedule'][string]>) => {
+  const updateDay = (
+    key: string,
+    patch: Partial<BusinessPublicSettings['weeklySchedule'][string]>
+  ) => {
     setDraft((prev) => ({
       ...prev,
       weeklySchedule: {
@@ -56,6 +76,44 @@ export function AdminAvailabilityView({
         },
       },
     }));
+  };
+
+  const addCustomTurn = (key: string) => {
+    const rawTime = (newTurnInputs[key] || '10:00').trim();
+    if (!/^\d{2}:\d{2}$/.test(rawTime)) return;
+
+    const currentDay = draft.weeklySchedule[key] || {
+      enabled: true,
+      start: rawTime,
+      end: '20:00',
+      breaks: [],
+      customSlots: [],
+    };
+    const existing = Array.isArray(currentDay.customSlots) ? currentDay.customSlots : [];
+    const nextSlots = Array.from(new Set([...existing, rawTime])).sort(
+      (a, b) => timeToMinutes(a) - timeToMinutes(b)
+    );
+
+    const minMins = timeToMinutes(nextSlots[0]);
+    const maxMins = timeToMinutes(nextSlots[nextSlots.length - 1]);
+    const safeStart = minutesToTime(Math.min(minMins, timeToMinutes(currentDay.start || rawTime)));
+    const safeEnd = minutesToTime(
+      Math.min(1439, Math.max(maxMins + 180, timeToMinutes(currentDay.end || '18:00')))
+    );
+
+    updateDay(key, {
+      enabled: true,
+      customSlots: nextSlots,
+      start: safeStart,
+      end: safeEnd,
+    });
+  };
+
+  const removeCustomTurn = (key: string, slotToRemove: string) => {
+    const existing = draft.weeklySchedule[key]?.customSlots || [];
+    updateDay(key, {
+      customSlots: existing.filter((s) => s !== slotToRemove),
+    });
   };
 
   const addBreak = (key: string) => {
@@ -74,7 +132,7 @@ export function AdminAvailabilityView({
     setSavedMsg('');
     try {
       await saveBusinessPublicSettings(draft);
-      setSavedMsg('Horarios y disponibilidad actualizados en tiempo real.');
+      setSavedMsg('Horarios y turnos actualizados en tiempo real.');
     } finally {
       setSaving(false);
     }
@@ -113,6 +171,22 @@ export function AdminAvailabilityView({
     await createAdminTimeBlock({ date: blockDate, startMinutes: s, endMinutes: end });
   };
 
+  const handleClearAllBookings = async () => {
+    setClearingAll(true);
+    setClearFeedback('');
+    try {
+      const res = await clearAllBookingsAndTurnsAdmin({ clearClients: clearClientsToo });
+      setConfirmClearOpen(false);
+      setClearFeedback(
+        res.deletedCount > 0
+          ? `Agenda limpiada por completo (${res.deletedCount} registros eliminados).`
+          : 'La agenda ya estaba completamente vacía y lista para recibir nuevas clientas.'
+      );
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Weekly Schedule */}
@@ -123,13 +197,13 @@ export function AdminAvailabilityView({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8E2DC] pb-4">
           <div>
             <h3 className="font-editorial text-2xl font-semibold text-[#1F1B1A]">
-              Jornada semanal y pausas
+              Turnos semanales de atención
             </h3>
             <p className="text-xs text-[#6E6560]">
-              Define los días de atención, horas de inicio/cierre, descansos y tiempo entre citas.
+              Define los turnos exactos de cada día y el tiempo de preparación entre citas.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs text-[#6E6560]">
               Tiempo adicional entre citas (min):
               <input
@@ -153,7 +227,7 @@ export function AdminAvailabilityView({
           </div>
         </div>
 
-        {savedMsg && <p className="text-xs text-emerald-700">{savedMsg}</p>}
+        {savedMsg && <p className="text-xs text-emerald-700 font-medium">{savedMsg}</p>}
 
         <div className="divide-y divide-[#E8E2DC]">
           {DAY_LABELS.map(({ key, name }) => {
@@ -162,10 +236,13 @@ export function AdminAvailabilityView({
               start: '09:00',
               end: '18:00',
               breaks: [],
+              customSlots: [],
             };
+            const customTurns = Array.isArray(cfg.customSlots) ? cfg.customSlots : [];
+
             return (
-              <div key={key} className="py-3.5 flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-center gap-3 w-36">
+              <div key={key} className="py-4 flex flex-col lg:flex-row lg:items-start gap-4">
+                <div className="flex items-center gap-3 w-36 shrink-0 pt-1">
                   <input
                     type="checkbox"
                     checked={cfg.enabled}
@@ -176,72 +253,118 @@ export function AdminAvailabilityView({
                 </div>
 
                 {cfg.enabled ? (
-                  <div className="flex-1 flex flex-wrap items-center gap-4">
-                    <div className="flex items-center gap-2 text-xs">
-                      <input
-                        type="time"
-                        value={cfg.start}
-                        onChange={(e) => updateDay(key, { start: e.target.value })}
-                        className="px-2.5 py-1.5 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
-                      />
-                      <span className="text-[#6E6560]">a</span>
-                      <input
-                        type="time"
-                        value={cfg.end}
-                        onChange={(e) => updateDay(key, { end: e.target.value })}
-                        className="px-2.5 py-1.5 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
-                      />
-                    </div>
-
+                  <div className="flex-1 space-y-3">
+                    {/* Exact Turns Editor */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {(cfg.breaks || []).map((br, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg text-xs"
+                      {customTurns.map((turn) => (
+                        <span
+                          key={turn}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7ECEE] border border-[#DFC5C8] text-xs font-medium text-[#7E454B] tabular-nums"
                         >
-                          <span className="text-[#6E6560]">Pausa:</span>
-                          <input
-                            type="time"
-                            value={br.start}
-                            onChange={(e) => {
-                              const next = [...cfg.breaks];
-                              next[idx] = { ...br, start: e.target.value };
-                              updateDay(key, { breaks: next });
-                            }}
-                            className="bg-transparent"
-                          />
-                          <span>–</span>
-                          <input
-                            type="time"
-                            value={br.end}
-                            onChange={(e) => {
-                              const next = [...cfg.breaks];
-                              next[idx] = { ...br, end: e.target.value };
-                              updateDay(key, { breaks: next });
-                            }}
-                            className="bg-transparent"
-                          />
+                          {formatTime12h(timeToMinutes(turn))}
                           <button
                             type="button"
-                            onClick={() => removeBreak(key, idx)}
-                            className="text-rose-700 ml-1"
+                            onClick={() => removeCustomTurn(key, turn)}
+                            className="text-[#7E454B] hover:text-rose-800"
+                            title="Quitar turno"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <X className="w-3 h-3" />
                           </button>
-                        </div>
+                        </span>
                       ))}
 
-                      <button
-                        type="button"
-                        onClick={() => addBreak(key)}
-                        className="text-xs font-medium text-[#9D5C63] hover:underline"
-                      >
-                        + Agregar pausa
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <input
+                          type="time"
+                          value={newTurnInputs[key] || '10:00'}
+                          onChange={(e) =>
+                            setNewTurnInputs((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                          className="px-2 py-1 text-xs bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomTurn(key)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#1F1B1A] text-white rounded-lg hover:bg-[#9D5C63]"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Agregar turno
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Range & Breaks (shown when no customTurns or collapsed helper) */}
+                    {customTurns.length === 0 && (
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div className="flex items-center gap-2 text-xs">
+                          <input
+                            type="time"
+                            value={cfg.start}
+                            onChange={(e) => updateDay(key, { start: e.target.value })}
+                            className="px-2.5 py-1.5 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                          />
+                          <span className="text-[#6E6560]">a</span>
+                          <input
+                            type="time"
+                            value={cfg.end}
+                            onChange={(e) => updateDay(key, { end: e.target.value })}
+                            className="px-2.5 py-1.5 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(cfg.breaks || []).map((br, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF8F6] border border-[#E8E2DC] rounded-lg text-xs"
+                            >
+                              <span className="text-[#6E6560]">Pausa:</span>
+                              <input
+                                type="time"
+                                value={br.start}
+                                onChange={(e) => {
+                                  const next = [...cfg.breaks];
+                                  next[idx] = { ...br, start: e.target.value };
+                                  updateDay(key, { breaks: next });
+                                }}
+                                className="bg-transparent"
+                              />
+                              <span>–</span>
+                              <input
+                                type="time"
+                                value={br.end}
+                                onChange={(e) => {
+                                  const next = [...cfg.breaks];
+                                  next[idx] = { ...br, end: e.target.value };
+                                  updateDay(key, { breaks: next });
+                                }}
+                                className="bg-transparent"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeBreak(key, idx)}
+                                className="text-rose-700 ml-1"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() => addBreak(key)}
+                            className="text-xs font-medium text-[#9D5C63] hover:underline"
+                          >
+                            + Agregar pausa
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <span className="text-xs text-[#6E6560] flex-1">Cerrado / Sin atención</span>
+                  <span className="text-xs text-[#6E6560] flex-1 pt-1">
+                    Cerrado / Sin atención
+                  </span>
                 )}
               </div>
             );
@@ -366,8 +489,8 @@ export function AdminAvailabilityView({
               manualBlocks.map((blk) => (
                 <div key={blk.id} className="py-2.5 flex items-center justify-between text-xs">
                   <span className="tabular-nums text-[#1F1B1A]">
-                    <strong className="font-mono">{blk.date}</strong> · {formatTime12h(blk.startMinutes)} –{' '}
-                    {formatTime12h(blk.endMinutes)}
+                    <strong className="font-mono">{blk.date}</strong> ·{' '}
+                    {formatTime12h(blk.startMinutes)} – {formatTime12h(blk.endMinutes)}
                   </span>
                   <button
                     type="button"
@@ -383,6 +506,73 @@ export function AdminAvailabilityView({
             )}
           </div>
         </div>
+      </div>
+
+      {/* Clear all bookings & turns to start fresh */}
+      <div className="bg-white border border-[#E8E2DC] rounded-xl p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h4 className="text-base font-semibold text-[#1F1B1A]">
+              Reiniciar agenda desde cero
+            </h4>
+            <p className="text-xs text-[#6E6560] mt-0.5">
+              Elimina todas las citas, turnos ocupados, bloqueos y solicitudes pendientes para comenzar con la agenda limpia.
+            </p>
+          </div>
+
+          {!confirmClearOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setClearFeedback('');
+                setConfirmClearOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-rose-300 text-rose-800 bg-rose-50 rounded-lg hover:bg-rose-100 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Limpiar todas las citas y turnos
+            </button>
+          )}
+        </div>
+
+        {clearFeedback && (
+          <p className="text-xs text-emerald-700 font-medium">{clearFeedback}</p>
+        )}
+
+        {confirmClearOpen && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl space-y-3">
+            <p className="text-xs font-medium text-rose-900">
+              Esta acción borrará todas las reservaciones y dejará libres todos los turnos del calendario. Los servicios y horarios configurados se conservan.
+            </p>
+            <label className="flex items-center gap-2 text-xs text-rose-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clearClientsToo}
+                onChange={(e) => setClearClientsToo(e.target.checked)}
+                className="rounded border-rose-300"
+              />
+              <span>Eliminar también perfiles de clientas de prueba</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={() => void handleClearAllBookings()}
+                className="px-4 py-2 text-xs font-medium bg-rose-700 text-white rounded-lg hover:bg-rose-800 disabled:opacity-60"
+              >
+                {clearingAll ? 'Limpiando agenda...' : 'Sí, dejar agenda en cero'}
+              </button>
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-3.5 py-2 text-xs font-medium bg-white border border-[#E8E2DC] text-[#6E6560] rounded-lg hover:text-[#1F1B1A]"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

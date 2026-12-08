@@ -106,13 +106,24 @@ export function buildWeeklyScheduleData(params: {
       end: timeToMinutes(b.end),
     }));
 
+    const candidateStarts: number[] = [];
+    const checkWindow = dayCfg.customSlots.length > 0 ? 45 : slotStepMinutes;
+
+    if (dayCfg.customSlots.length > 0) {
+      candidateStarts.push(...dayCfg.customSlots);
+    } else {
+      for (
+        let start = dayCfg.startMinutes;
+        start + slotStepMinutes <= dayCfg.endMinutes;
+        start += slotStepMinutes
+      ) {
+        candidateStarts.push(start);
+      }
+    }
+
     const slots: WeeklyScheduleDaySlot[] = [];
-    for (
-      let start = dayCfg.startMinutes;
-      start + slotStepMinutes <= dayCfg.endMinutes;
-      start += slotStepMinutes
-    ) {
-      const end = start + slotStepMinutes;
+    for (const start of candidateStarts) {
+      const end = start + checkWindow;
 
       // Skip breaks (lunch / rest windows) so they never appear as bookable
       const hitsBreak = breakIntervals.some((br) =>
@@ -146,12 +157,17 @@ export function buildWeeklyScheduleData(params: {
       });
     }
 
+    const hoursLabel =
+      dayCfg.customSlots.length > 0
+        ? `${dayCfg.customSlots.length} turnos · ${formatTime12h(dayCfg.customSlots[0])} – ${formatTime12h(dayCfg.customSlots[dayCfg.customSlots.length - 1])}`
+        : `${formatTime12h(dayCfg.startMinutes)} – ${formatTime12h(dayCfg.endMinutes)}`;
+
     return {
       dateStr,
       weekdayUpper: WEEKDAYS_UPPER[idx] || 'DÍA',
       shortDate,
       enabled: true,
-      hoursLabel: `${formatTime12h(dayCfg.startMinutes)} – ${formatTime12h(dayCfg.endMinutes)}`,
+      hoursLabel,
       slots,
     };
   });

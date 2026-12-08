@@ -293,30 +293,38 @@ export function WeeklyScheduleShareModal({
                 Opciones de visualización
               </span>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSlotStepMinutes(60)}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-lg border ${
-                    slotStepMinutes === 60
-                      ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
-                      : 'bg-white border-[#E8E2DC] text-[#6E6560]'
-                  }`}
-                >
-                  Cada 1 hora
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlotStepMinutes(30)}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-lg border ${
-                    slotStepMinutes === 30
-                      ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
-                      : 'bg-white border-[#E8E2DC] text-[#6E6560]'
-                  }`}
-                >
-                  Cada 30 min
-                </button>
-              </div>
+              {Object.values(settings.weeklySchedule || {}).some(
+                (d) => d?.enabled && Array.isArray(d.customSlots) && d.customSlots.length > 0
+              ) ? (
+                <p className="text-xs text-[#6E6560]">
+                  Se muestran exactamente los turnos configurados para cada día de la semana.
+                </p>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSlotStepMinutes(60)}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg border ${
+                      slotStepMinutes === 60
+                        ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
+                        : 'bg-white border-[#E8E2DC] text-[#6E6560]'
+                    }`}
+                  >
+                    Cada 1 hora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSlotStepMinutes(30)}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg border ${
+                      slotStepMinutes === 30
+                        ? 'bg-[#1F1B1A] text-white border-[#1F1B1A]'
+                        : 'bg-white border-[#E8E2DC] text-[#6E6560]'
+                    }`}
+                  >
+                    Cada 30 min
+                  </button>
+                </div>
+              )}
 
               <label className="flex items-center gap-2 text-xs text-[#1F1B1A] cursor-pointer">
                 <input

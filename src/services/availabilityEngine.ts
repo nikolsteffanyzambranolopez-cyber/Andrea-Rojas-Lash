@@ -20,6 +20,14 @@ export interface TimeSlotOption {
   reason?: string;
 }
 
+function normalizeCustomSlots(raw?: string[]): number[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const parsed = raw
+    .map((t) => timeToMinutes(t))
+    .filter((m) => Number.isFinite(m) && m >= 0 && m < 1440);
+  return Array.from(new Set(parsed)).sort((a, b) => a - b);
+}
+
 export function getDayScheduleForDate(
   dateStr: string,
   settings: BusinessPublicSettings
@@ -28,6 +36,7 @@ export function getDayScheduleForDate(
   startMinutes: number;
   endMinutes: number;
   breaks: DayBreak[];
+  customSlots: number[];
   note?: string;
 } {
   const special = settings.specialDates?.[dateStr];
@@ -38,14 +47,17 @@ export function getDayScheduleForDate(
         startMinutes: 0,
         endMinutes: 0,
         breaks: [],
+        customSlots: [],
         note: special.note || 'Día no disponible',
       };
     }
+    const specialCustom = normalizeCustomSlots(special.customSlots);
     return {
       enabled: true,
       startMinutes: timeToMinutes(special.start || '09:00'),
       endMinutes: timeToMinutes(special.end || '18:00'),
       breaks: special.breaks || [],
+      customSlots: specialCustom,
       note: special.note,
     };
   }
@@ -59,6 +71,7 @@ export function getDayScheduleForDate(
       startMinutes: 0,
       endMinutes: 0,
       breaks: [],
+      customSlots: [],
       note: 'Día sin atención',
     };
   }
@@ -67,6 +80,7 @@ export function getDayScheduleForDate(
     startMinutes: timeToMinutes(dayCfg.start),
     endMinutes: timeToMinutes(dayCfg.end),
     breaks: dayCfg.breaks || [],
+    customSlots: normalizeCustomSlots(dayCfg.customSlots),
   };
 }
 
@@ -139,11 +153,20 @@ export function computeAvailableSlotsForDate(params: {
 
   const slots: TimeSlotOption[] = [];
 
-  for (
-    let start = dayCfg.startMinutes;
-    start + serviceDuration <= dayCfg.endMinutes;
-    start += stepMinutes
-  ) {
+  const candidateStarts: number[] = [];
+  if (dayCfg.customSlots.length > 0) {
+    candidateStarts.push(...dayCfg.customSlots);
+  } else {
+    for (
+      let start = dayCfg.startMinutes;
+      start + serviceDuration <= dayCfg.endMinutes;
+      start += stepMinutes
+    ) {
+      candidateStarts.push(start);
+    }
+  }
+
+  for (const start of candidateStarts) {
     const end = start + serviceDuration;
     const blockEnd = Math.min(1440, start + totalBlock);
 
@@ -151,7 +174,7 @@ export function computeAvailableSlotsForDate(params: {
       continue;
     }
 
-    // Service + buffer must not run past closing beyond buffer tolerance (service itself must finish by endMinutes)
+    // Service must finish by day closing time
     if (end > dayCfg.endMinutes) {
       continue;
     }
@@ -250,33 +273,60 @@ export function computeGeneralSlotsForDate(params: {
 
   const slots: GeneralScheduleSlot[] = [];
 
-  for (
-    let start = dayCfg.startMinutes;
-    start + minDurationMinutes <= dayCfg.endMinutes;
-    start += stepMinutes
-  ) {
-    if (isToday && start < currentMinutesWithLead) {
-      continue;
+  if (dayCfg.customSlots.length > 0) {
+    for (const start of dayCfg.customSlots) {
+      if (isToday && start < currentMinutesWithLead) {
+        continue;
+      }
+
+      const windowEnd = start + minDurationMinutes;
+      const hitsBreak = breakIntervals.some((br) =>
+        intervalsOverlap(start, windowEnd, br.start, br.end)
+      );
+      if (hitsBreak) {
+        continue;
+      }
+
+      const hitsBusy = activeBusy.some((busy) =>
+        intervalsOverlap(start, windowEnd, busy.startMinutes, busy.endMinutes)
+      );
+
+      slots.push({
+        startMinutes: start,
+        startTime: minutesToTime(start),
+        available: !hitsBusy,
+        reason: hitsBusy ? 'Ocupado' : undefined,
+      });
     }
+  } else {
+    for (
+      let start = dayCfg.startMinutes;
+      start + minDurationMinutes <= dayCfg.endMinutes;
+      start += stepMinutes
+    ) {
+      if (isToday && start < currentMinutesWithLead) {
+        continue;
+      }
 
-    const windowEnd = start + stepMinutes;
-    const hitsBreak = breakIntervals.some((br) =>
-      intervalsOverlap(start, windowEnd, br.start, br.end)
-    );
-    if (hitsBreak) {
-      continue;
+      const windowEnd = start + stepMinutes;
+      const hitsBreak = breakIntervals.some((br) =>
+        intervalsOverlap(start, windowEnd, br.start, br.end)
+      );
+      if (hitsBreak) {
+        continue;
+      }
+
+      const hitsBusy = activeBusy.some((busy) =>
+        intervalsOverlap(start, start + minDurationMinutes, busy.startMinutes, busy.endMinutes)
+      );
+
+      slots.push({
+        startMinutes: start,
+        startTime: minutesToTime(start),
+        available: !hitsBusy,
+        reason: hitsBusy ? 'Ocupado' : undefined,
+      });
     }
-
-    const hitsBusy = activeBusy.some((busy) =>
-      intervalsOverlap(start, start + minDurationMinutes, busy.startMinutes, busy.endMinutes)
-    );
-
-    slots.push({
-      startMinutes: start,
-      startTime: minutesToTime(start),
-      available: !hitsBusy,
-      reason: hitsBusy ? 'Ocupado' : undefined,
-    });
   }
 
   return { dayEnabled: true, dayNote: dayCfg.note, slots };

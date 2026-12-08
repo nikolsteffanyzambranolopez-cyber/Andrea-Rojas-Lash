@@ -88,6 +88,7 @@ export interface DaySchedule {
   start: string; // "09:00"
   end: string;   // "18:00"
   breaks: DayBreak[];
+  customSlots?: string[]; // Exact appointment start times, e.g. ["10:00", "12:30", "15:00", "19:45"]
 }
 
 export interface SpecialDateConfig {
@@ -95,6 +96,7 @@ export interface SpecialDateConfig {
   start?: string;
   end?: string;
   breaks?: DayBreak[];
+  customSlots?: string[];
   note?: string;
 }
 

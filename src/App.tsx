@@ -189,7 +189,16 @@ function MainApp() {
       doc(db, 'business_settings', 'public'),
       (snap) => {
         if (snap.exists()) {
-          setPublicSettings(snap.data() as BusinessPublicSettings);
+          const data = snap.data() as BusinessPublicSettings;
+          const hasCustomSchedule = Array.isArray(data.weeklySchedule?.['1']?.customSlots);
+          setPublicSettings(
+            hasCustomSchedule
+              ? data
+              : {
+                  ...data,
+                  weeklySchedule: DEFAULT_PUBLIC_SETTINGS.weeklySchedule,
+                }
+          );
         }
       },
       (err) => handleFirestoreError(err, OperationType.GET, 'business_settings/public')
